@@ -244,7 +244,7 @@ typedef struct {
 PHM_Hdr: Pheonix Heap Memory Header
 Reserved for Memory Allocation uses
 */
-struct PHM_Hdr {
+struct __attribute__((aligned(16))) PHM_Hdr {
     usize_t size; // Size of allocation
     u32 flags; // 32-bit Flags
 
