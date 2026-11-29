@@ -43,9 +43,6 @@ char* str = (char*)PNULL;
     #define __PARCH__ unknown
 #endif
 
-#define __PHM_HDR_FLAG_ALLOCATED__ (1 << 0)
-#define __PHM_HDR_FLAG_AUTO_FREE__ (1 << 1)
-
 // Bool
 #if __STDC_VERSION__ >= 199901L
     #include <stdbool.h> // Better and safer
@@ -241,22 +238,6 @@ typedef struct {
 } PStream;
 
 /*
-PHM_Hdr: Pheonix Heap Memory Header
-Reserved for Memory Allocation uses
-*/
-struct __attribute__((aligned(16))) PHM_Hdr {
-    usize_t size; // Size of allocation
-    u32 flags; // 32-bit Flags
-
-    usize_t auto_free_idx; // Auto free idx (if auto_free == true)
-    struct PHM_Hdr* next; // Next linked allocation
-	struct PHM_Hdr* prev; // Previous linked allocation
-	struct PHM_Hdr* root; // Root linked allocation
-
-    usize_t next_count; // Number of linked allocations
-};
-
-/*
 PEHdlr: Pheonix Exit Handler
 */
 struct PEHdlr {
@@ -440,6 +421,20 @@ String Split -
 Find the specified occurrence of the provided character and return a new string of either the part before or after the character
 */
 __IFN char* strsplit(const char* str, char c, usize_t occurrence, bool first_part);
+
+/*
+String Concatenate -
+Appends the `src` string to `dest` string.
+NOTE: `dest` string must be large enough to hold both `src` and `dest`
+*/
+__IFN bool strcat(char* dest, const char* src);
+
+/*
+String Size Concatenate -
+Appends `size` characters of `src` string to `dest` string.
+NOTE: `dest` string must be large enough to hold both `size` characters of `src` and `dest`
+*/
+__IFN bool strscat(char* dest, const char* src, usize_t size);
 
 /*
 Retrieve Environment -

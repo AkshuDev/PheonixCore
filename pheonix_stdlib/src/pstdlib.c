@@ -2,6 +2,7 @@
 
 #define __IPSTDLIB_BUILD
 #include <pstdlib.h>
+#include <pio.h>
 
 #if defined(__linux__)
     #include <sys/mman.h>
@@ -11,6 +12,34 @@
     #include <memoryapi.h>
     #include <winnt.h>
 #endif
+
+// Internal structures and macros
+#define __PHM_HDR_FLAG_ALLOCATED__ (1 << 0)
+#define __PHM_HDR_FLAG_AUTO_FREE__ (1 << 1)
+#define __PHM_HDR_MAGIC__ 0xD3A74B91C62E805FULL
+
+/*
+PHM_Hdr: Pheonix Heap Memory Header
+Reserved for Memory Allocation uses
+*/
+struct __attribute__((aligned(16))) PHM_Hdr {
+    usize_t size; // Size of allocation
+    u32 flags; // 32-bit Flags
+
+    usize_t auto_free_idx; // Auto free idx (if auto_free == true)
+    struct PHM_Hdr* next; // Next linked allocation
+	struct PHM_Hdr* prev; // Previous linked allocation
+	struct PHM_Hdr* root; // Root linked allocation
+
+    usize_t next_count; // Number of linked allocations
+	u64 magic; // Magic of the header
+};
+
+// Internal Functions
+static void __attribute__((noreturn)) __plib_abort_werror(const char* reason) {
+	fprints(s_stderr, "<pstdlib: ABORTING>\n\tReason: %s\n", reason ? reason : "UNKNOWN");
+	abort();
+}
 
 static char** env_vars = PNULL;
 static size_t env_count = 0;
@@ -111,7 +140,7 @@ __IFN llong_t __plib_syscall(int id, ...) {
 }
 
 __IFN void __plib_reset_env(char** envp, usize_t envp_count) {
-    env_vars = alloc(envp_count);
+    env_vars = alloc(envp_count * sizeof(char*));
     if (env_vars) {
         copybuf(env_vars, envp, sizeof(char*) * envp_count);
     }
@@ -124,6 +153,8 @@ __IFN uoff_t findbyte(const void* search_area, byte_t byte, usize_t size) {
 }
 
 __IFN void* exalloc(usize_t size, uint_t type, void* link, bool auto_free) {
+	if (size < 1) return PNULL;
+
     void* ptr = PNULL;
     uint_t prot = 0;
 
@@ -176,12 +207,17 @@ __IFN void* exalloc(usize_t size, uint_t type, void* link, bool auto_free) {
     
 	if (link) {
 		struct PHM_Hdr* lhdr = (struct PHM_Hdr*)((u8*)link - sizeof(struct PHM_Hdr));
+		if (lhdr->magic != __PHM_HDR_MAGIC__) __plib_abort_werror("(in function exalloc) Provided link pointer is corrupt/invalid!");
+    	if (!(lhdr->flags & __PHM_HDR_FLAG_ALLOCATED__)) __plib_abort_werror("(in function exalloc) Provided link pointer is corrupt/invalid!");
+
         lhdr->next = hdr;
 		hdr->root = lhdr->root ? lhdr->root : hdr;
 		hdr->prev = lhdr;
 
 		lhdr->next_count++;
 	}
+
+	hdr->magic = __PHM_HDR_MAGIC__;
 
     void* rptr = (void*)((ubyte_t*)ptr + sizeof(struct PHM_Hdr));
     if (auto_free) {
@@ -225,9 +261,10 @@ __IFN void* alloc(usize_t size) {
 static void _dealloc(void* ptr, struct PHM_Hdr* hdr) {
     if (!hdr) return;
 
-	if (hdr->next_count > 0 && hdr->next) _dealloc((void*)((u8*)hdr->next + sizeof(struct PHM_Hdr)), hdr->next);
-    if (!(hdr->flags & __PHM_HDR_FLAG_ALLOCATED__)) return; // DeAllocated Probably
+	if (hdr->magic != __PHM_HDR_MAGIC__) __plib_abort_werror("(in function dealloc) Provided pointer is corrupt/invalid!");
+    if (!(hdr->flags & __PHM_HDR_FLAG_ALLOCATED__)) __plib_abort_werror("(in function dealloc) Provided pointer is corrupt/invalid!");
 
+	if (hdr->next_count > 0 && hdr->next) _dealloc((void*)((u8*)hdr->next + sizeof(struct PHM_Hdr)), hdr->next);
     if (hdr->flags & __PHM_HDR_FLAG_AUTO_FREE__) {
         // Add a free slot
         if (exalloc_ptrs[hdr->auto_free_idx] == ptr) {
@@ -239,6 +276,7 @@ static void _dealloc(void* ptr, struct PHM_Hdr* hdr) {
 
     usize_t size = hdr->size + sizeof(struct PHM_Hdr);
     fillbuf(hdr, 0, sizeof(struct PHM_Hdr)); // Invalidate
+
     #if defined(__linux__)
         munmap((void* )hdr, size); // Hdr already points to the starting pos
     #elif defined(_WIN32)
@@ -250,12 +288,15 @@ __IFN void dealloc(void* ptr) {
 	if (!ptr) return;
 
 	struct PHM_Hdr* hdr = (struct PHM_Hdr*)((u8*)ptr - sizeof(struct PHM_Hdr));
-    if (hdr->root && hdr->root != hdr) _dealloc(ptr, hdr->root);
+    _dealloc(ptr, hdr);
 }
 
 __IFN void* zalloc(usize_t size) {
+	if (size < 1) return PNULL;
+
     void* ptr = exalloc(size, ALLOC_MEMTYPE_READ | ALLOC_MEMTYPE_WRITE, PNULL, true);
-    if (!ptr) return ptr;
+    if (!ptr) return PNULL;
+
     if (!fillbuf(ptr, 0, size)) {
         dealloc(ptr);
         return PNULL;
@@ -264,37 +305,63 @@ __IFN void* zalloc(usize_t size) {
 }
 
 __IFN void* ralloc(void* ptr, usize_t size) {
+	if (size < 1) {
+		if (ptr) dealloc(ptr);
+		return PNULL;
+	}
+
     void* nptr = exalloc(size, ALLOC_MEMTYPE_WRITE | ALLOC_MEMTYPE_READ, PNULL, true);
-    if (!nptr) {
-        return PNULL;
-    }
+    if (!nptr) return PNULL;
+
+	if (!ptr) return nptr;
+
     struct PHM_Hdr* hdr = (struct PHM_Hdr*)((u8*)ptr - sizeof(struct PHM_Hdr));
-    if (!(hdr->flags & __PHM_HDR_FLAG_ALLOCATED__)) return PNULL; // Cant reallocate
-    copybuf(nptr, ptr, hdr->size);
+	// Cant move old data if these conditions are not met
+	if (!(hdr->magic & __PHM_HDR_MAGIC__)) return nptr;
+    if (!(hdr->flags & __PHM_HDR_FLAG_ALLOCATED__)) return nptr;
+    
+	if (!copybuf(nptr, ptr, min(size, hdr->size))) {
+		dealloc(nptr);
+		return PNULL;
+	}
 
     dealloc(ptr);
     return nptr;
 }
 
 __IFN void* rzalloc(void* ptr, usize_t size) {
-    void* nptr = exalloc(size, ALLOC_MEMTYPE_READ | ALLOC_MEMTYPE_WRITE, ptr, true);
-    if (!nptr) {
-        return PNULL;
-    }
-    if (!fillbuf(nptr, 0, size)) {
-        dealloc(nptr);
-        return PNULL;
-    }
+	if (size < 1) {
+		if (ptr) dealloc(ptr);
+		return PNULL;
+	}
+
+	void* nptr = exalloc(size, ALLOC_MEMTYPE_WRITE | ALLOC_MEMTYPE_READ, PNULL, true);
+    if (!nptr) return PNULL;
+	
+	if (!fillbuf(nptr, 0, size)) {
+		dealloc(nptr);
+		return PNULL;
+	}
+
+	if (!ptr) return nptr;
 
     struct PHM_Hdr* hdr = (struct PHM_Hdr*)((u8*)ptr - sizeof(struct PHM_Hdr));
-    if (!(hdr->flags & __PHM_HDR_FLAG_ALLOCATED__)) return PNULL; // Cant reallocate
-    copybuf(nptr, ptr, hdr->size);
+    // Cant move old data if these conditions are not met
+	if (!(hdr->magic & __PHM_HDR_MAGIC__)) return nptr;
+    if (!(hdr->flags & __PHM_HDR_FLAG_ALLOCATED__)) return nptr;
+    
+	if (!copybuf(nptr, ptr, min(size, hdr->size))) {
+		dealloc(nptr);
+		return PNULL;
+	}
 
     dealloc(ptr);
     return nptr;
 }
 
 __IFN void* alignptr(void* ptr, usize_t alignment) {
+	if (!(alignment > 0 && (alignment & (alignment - 1)) == 0)) return PNULL;
+
     uptr_t addr = (uptr_t)ptr;
     return (void*)((addr + alignment - 1) & ~(alignment - 1));
 }
@@ -327,9 +394,10 @@ __IFN bool strscopy(char* dest, const char* src, usize_t size) {
 	if (!dest || !src) return false;
 	if (size == 0) return true;
 
-    usize_t n1 = strlen(src) + 1; // +NULL Terminator
-	usize_t n2 = strlen(dest) + 1; // +NULL Terminator
-    return copybuf(dest, src, min(min(n1, n2), size));
+    usize_t n = min(strlen(src), size); // +NULL Terminator
+    if (!copybuf(dest, src, n)) return false;
+	dest[n] = '\0';
+	return true;
 }
 
 __IFN int strcmp(const char* a, const char* b) {
@@ -414,6 +482,30 @@ __IFN char* strsplit(const char* str, char c, usize_t occurrence, bool first_par
         }
     }
     return PNULL;
+}
+
+__IFN bool strcat(char* dest, const char* src) {
+	if (!dest || !src) return false;
+
+	usize_t n = strlen(dest);
+	char* f = (char*)(dest + n + 1);
+
+	usize_t n1 = strlen(src) + 1; // +1 for NULL Terminator
+	return copybuf(f, src, n1);
+}
+
+__IFN bool strscat(char* dest, const char* src, usize_t size) {
+	if (!dest || !src) return false;
+	if (size < 1) return true;
+
+	usize_t n = strlen(dest);
+	usize_t n1 = strlen(src) + 1; // +1 for NULL Terminator
+	usize_t sz = min(size, n1);
+	char* f = (char*)(dest + n + 1);
+	
+	if (!copybuf(f, src, sz)) return false;
+	f[sz-1] = '\0';
+	return true;
 }
 
 __IFN char* retenv(const char* name) {
@@ -596,7 +688,7 @@ __IFN int char_to_digit(char c) {
 
 __IFN u64 str_to_u64(const char* str, char** endptr, int base) {
 	if (endptr) *endptr = (char*)str;
-    if (!str || base < 2 || base > 36) return 0;
+    if (!str || base > 36) return 0;
 
 	while (*str && c_is_space(*str)) str++;
 	if (!*str) return 0;
@@ -649,7 +741,7 @@ __IFN u64 str_to_u64(const char* str, char** endptr, int base) {
 
 __IFN s64 str_to_i64(const char* str, char** endptr, int base) {
 	if (endptr) *endptr = (char*)str;
-    if (!str || base < 2 || base > 36) return 0;
+    if (!str || base > 36) return 0;
 
 	while (*str && c_is_space(*str)) str++;
 	if (!*str) return 0;
@@ -767,7 +859,7 @@ __IFN bool c_is_space(char c) {
 }
 
 __IFN bool c_is_alpha(char c) {
-    return ((c >= 'a' && c <= 'z') && (c >= 'A' && c <= 'Z'));
+    return ((c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z'));
 }
 
 __IFN bool c_is_digit(char c) {
@@ -885,7 +977,8 @@ __IFN timestamp_t time_unix(void) {
             long tv_nsec; // nanoseconds
         };
 
-		struct timespec ts = {0};
+		struct timespec ts;
+
 		#if __PARCH__ == x86_64
             if (__plib_syscall(228, 0LL, (llong_t)(uptr_t)&ts, 0, 0, 0, 0) < 0) return 0;
         #elif __PARCH__ == x86
@@ -1029,5 +1122,6 @@ __IFN __attribute__((noreturn)) void abort(void) {
         TerminateProcess(GetCurrentProcess(), 6);
     #endif
 
+	__builtin_trap();
     __builtin_unreachable();
 }

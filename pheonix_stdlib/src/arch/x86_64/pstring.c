@@ -33,8 +33,10 @@ __IFN bool fillbuf(void* buf, byte_t value, usize_t size) {
 		__asm__ volatile(
 			"cld\n\t"
 			"rep stosq"
-			::
-			"D"(ptr), "c"(size), "a"((u64)pattern)
+			:
+			"+D"(ptr), "+c"(size)
+			:
+			"a"((u64)pattern)
 			:
 			"memory"
 		);
