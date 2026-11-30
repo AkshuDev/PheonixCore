@@ -12,7 +12,7 @@ __IFN bool copybuf(void* dest, const void* source, usize_t size) {
 		:
 		"+D"(dest), "+S"(source), "+c"(size)
 		::
-		"memory"
+		"memory", "cc"
 	);
 
 	return (bool)(size == 0);
@@ -25,7 +25,8 @@ __IFN bool fillbuf(void* buf, byte_t value, usize_t size) {
 	usize_t remaining = size;
 	void* ptr = buf;
 	if (size >= 8) {
-		usize_t size = remaining / 8;
+		usize_t chunks = remaining / 8;
+        usize_t bytes = chunks * 8;
 		
 		u8 byte = (u8)value;
 		u64 pattern = 0x0101010101010101ULL * byte;
@@ -34,15 +35,15 @@ __IFN bool fillbuf(void* buf, byte_t value, usize_t size) {
 			"cld\n\t"
 			"rep stosq"
 			:
-			"+D"(ptr), "+c"(size)
+			"+D"(ptr), "+c"(chunks)
 			:
 			"a"((u64)pattern)
 			:
-			"memory"
+			"memory", "cc"
 		);
-		remaining -= size * 8;
-		ptr = (void*)((u8*)ptr + size * 8);
+		remaining -= bytes;
 	}
+
     __asm__ volatile(
 		"cld\n\t"
         "rep stosb"
@@ -51,7 +52,7 @@ __IFN bool fillbuf(void* buf, byte_t value, usize_t size) {
 		:
 		"a"((u8)value)
         :
-		"memory"
+		"memory", "cc"
     );
 
 	return (bool)(remaining == 0);
@@ -64,7 +65,10 @@ __IFN bool movebuf(void* dest, const void* source, usize_t size) {
 	u8* d = dest;
 	const u8* s = source;
 
-	if (d < s) {
+	uptr_t da = (uptr_t)d;
+    uptr_t sa = (uptr_t)s;
+
+	if (da < sa || da - sa >= size) {
 		// Normal Copy
 		return copybuf(dest, source, size);
 	}
@@ -79,7 +83,7 @@ __IFN bool movebuf(void* dest, const void* source, usize_t size) {
 		:
 		"+D"(d), "+S"(s), "+c"(size)
 		::
-		"memory"
+		"memory", "cc"
 	);
 
 	return (bool)(size == 0);
@@ -224,14 +228,17 @@ __IFN const char* strfindc(const char* str, char c, psize_t occurrence) {
     for (usize_t i = 0; i < n; i++) {
         cstr = (const char*)(str + i);
         if (str[i] == c) {
-			last_occur = cstr;
-            coccur++;
-
-			if (occurrence < 0) continue;
-
+			if (occurrence < 0) {
+				last_occur = cstr;
+				continue;
+			}
+			
             if ((usize_t)occurrence == 0 || coccur == (usize_t)occurrence) {
                 return cstr;
             }
+
+            coccur++;
+			last_occur = cstr;
         }
     }
 

@@ -451,13 +451,13 @@ static void test_string(void) {
 
     // Copy
     char buffer[128];
-	buffer[127] = '\0';
+	fillbuf(buffer, 0, sizeof(buffer));
 
     TEST("String copy", strcopy(buffer, "Pheonix"));
     TEST("String copy contents", strcmp(buffer, "Pheonix") == 0);
 
     // Bounded copy
-    buffer[127] = '\0';
+    fillbuf(buffer, 0, sizeof(buffer));
 
     TEST("Bounded string copy", strscopy(buffer, "Hello World", 5));
     TEST("Bounded copy contents", strcmp(buffer, "Hello") == 0);
@@ -487,7 +487,7 @@ static void test_string(void) {
 	split_count = 0;
 
     // Concatenation
-    buffer[127] = '\0';
+	fillbuf(buffer, 0, sizeof(buffer));
     strcopy(buffer, "Pheonix ");
 
     TEST("String concatenate", strconcat(buffer, "Library"));
