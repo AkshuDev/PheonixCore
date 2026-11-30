@@ -1310,7 +1310,7 @@ __IFN int fmsprint(char* dst, usize_t max_size, const char* format, ...) {
 		.last_err_xstr = PNULL,
 
 		.stream.buf = (u8*)dst,
-		.stream.len = 0,
+		.stream.len = max_size,
 		.stream.cap = max_size,
 		.stream.type = PSTREAM_TYPE_STRING,
 		.stream.md_err = PIO_ERR_NONE,
