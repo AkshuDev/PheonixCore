@@ -446,15 +446,15 @@ static void test_string(void) {
     int failed = 0;
 
     // Length
-    TEST("String length", strlen("Phoenix") == 7);
+    TEST("String length", strlen("Pheonix") == 7);
     TEST("Empty string length", strlen("") == 0);
 
     // Copy
     char buffer[128];
 	buffer[127] = '\0';
 
-    TEST("String copy", strcopy(buffer, "Phoenix"));
-    TEST("String copy contents", strcmp(buffer, "Phoenix") == 0);
+    TEST("String copy", strcopy(buffer, "Pheonix"));
+    TEST("String copy contents", strcmp(buffer, "Pheonix") == 0);
 
     // Bounded copy
     buffer[127] = '\0';
@@ -465,7 +465,7 @@ static void test_string(void) {
     // Comparison
     TEST("Equal strings", strcmp("Hello", "Hello") == 0);
     TEST("Different strings", strcmp("Hello", "World") != 0);
-    TEST("String prefix comparison", strscmp("Phoenix", "Phoe", 4) == 0);
+    TEST("String prefix comparison", strscmp("Pheonix", "Pheo", 4) == 0);
     TEST("String mismatch comparison", strscmp("Hello", "Hallo", 5) != 0);
 
     // Character search
@@ -475,28 +475,25 @@ static void test_string(void) {
     TEST("Find last character occurrence", found && strcmp(found, "ld") == 0);
 
     // Substring search
-    found = strfindstr("Phoenix Standard Library", "Standard", 0);
+    found = strfindstr("Pheonix Standard Library", "Standard", 0);
     TEST("Find substring", found && strcmp(found, "Standard Library") == 0);
 
     // Split
-    char* split = strsplit("Hello-World", '-', 0, true);
+	usize_t split_count = 0;
+    char** split = strsplit(&split_count, "Hello-World", '-');
 
-    TEST("Split first part", split && strcmp(split, "Hello") == 0);
+    TEST("Split", split && split_count == 2 && strcmp(split[0], "Hello") == 0 && strcmp(split[1], "World") == 0);
     if (split) dealloc(split);
-
-    split = strsplit("Hello-World", '-', 0, false);
-    TEST("Split second part", split && strcmp(split, "World") == 0);
-
-    if (split) dealloc(split);
+	split_count = 0;
 
     // Concatenation
     buffer[127] = '\0';
-    strcopy(buffer, "Phoenix ");
+    strcopy(buffer, "Pheonix ");
 
-    TEST("String concatenate", strcat(buffer, "Library"));
-    TEST("Concatenation contents", strcmp(buffer, "Phoenix Library") == 0);
-    TEST("Bounded concatenation", strscat(buffer, " Test", 5));
-    TEST("Bounded concatenation contents", strcmp(buffer, "Phoenix Library Test") == 0);
+    TEST("String concatenate", strconcat(buffer, "Library"));
+    TEST("Concatenation contents", strcmp(buffer, "Pheonix Library") == 0);
+    TEST("Bounded concatenation", strsconcat(buffer, " Test", 5));
+    TEST("Bounded concatenation contents", strcmp(buffer, "Pheonix Library Test") == 0);
 
     // Character classification
     TEST("Whitespace character", c_is_space(' '));
@@ -507,9 +504,9 @@ static void test_string(void) {
 
     // String classification
     TEST("Whitespace string", is_space("   \t\n"));
-    TEST("Alphabetic string", is_alpha("Phoenix"));
+    TEST("Alphabetic string", is_alpha("Pheonix"));
     TEST("Numeric string", is_digit("123456"));
-    TEST("Alphanumeric string", is_alphanum("Phoenix123"));
+    TEST("Alphanumeric string", is_alphanum("Pheonix123"));
     TEST("Float string", is_float("123.456"));
     TEST("Reject alphabetic numeric string", !is_digit("123ABC"));
 
@@ -521,9 +518,9 @@ static void test_string(void) {
     strcopy(buffer, "pHeOnIx");
 
     TEST("String uppercase", to_upper(buffer));
-    TEST("Uppercase contents", strcmp(buffer, "PHOENIX") == 0);
+    TEST("Uppercase contents", strcmp(buffer, "PHEONIX") == 0);
     TEST("String lowercase", to_lower(buffer));
-    TEST("Lowercase contents", strcmp(buffer, "phoenix") == 0);
+    TEST("Lowercase contents", strcmp(buffer, "pheonix") == 0);
 
     fprint("\nSTRING RESULTS: %d passed, %d failed\n", passed, failed);
 }

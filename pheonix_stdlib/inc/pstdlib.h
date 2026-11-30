@@ -418,23 +418,28 @@ __IFN const char* strfindstr(const char* str, const char* substr, psize_t occurr
 
 /*
 String Split -
-Find the specified occurrence of the provided character and return a new string of either the part before or after the character
+Splits a string by the specified character (doesn't include the character itself), and returns an allocated array of `char*`, while also writing the length of the array into `out_count`.
+
+NOTES: 
+	1. The value of `c` cannot be 0.
+	2. `out_count` must be present and valid
+	3. Ensure to use `dealloc` to free the returned array once use is complete
 */
-__IFN char* strsplit(const char* str, char c, usize_t occurrence, bool first_part);
+__IFN char** strsplit(usize_t* out_count, const char* str, char c);
 
 /*
 String Concatenate -
 Appends the `src` string to `dest` string.
 NOTE: `dest` string must be large enough to hold both `src` and `dest`
 */
-__IFN bool strcat(char* dest, const char* src);
+__IFN bool strconcat(char* dest, const char* src);
 
 /*
 String Size Concatenate -
 Appends `size` characters of `src` string to `dest` string.
 NOTE: `dest` string must be large enough to hold both `size` characters of `src` and `dest`
 */
-__IFN bool strscat(char* dest, const char* src, usize_t size);
+__IFN bool strsconcat(char* dest, const char* src, usize_t size);
 
 /*
 Retrieve Environment -

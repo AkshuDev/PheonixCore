@@ -385,9 +385,8 @@ __IFN usize_t aligndown(usize_t val, usize_t alignment) {
 __IFN bool strcopy(char* dest, const char* src) {
 	if (!dest || !src) return false;
 
-	usize_t n1 = strlen(src) + 1; // +NULL Terminator
-	usize_t n2 = strlen(dest) + 1; // +NULL Terminator
-    return copybuf(dest, src, min(n1, n2));
+	usize_t n = strlen(src) + 1; // +NULL Terminator
+    return copybuf(dest, src, n);
 }
 
 __IFN bool strscopy(char* dest, const char* src, usize_t size) {
@@ -457,54 +456,82 @@ __IFN const char* strfindstr(const char* str, const char* substr, psize_t occurr
     return PNULL;
 }
 
-__IFN char* strsplit(const char* str, char c, usize_t occurrence, bool first_part) {
-	if (!str) return PNULL;
+__IFN char** strsplit(usize_t* out_count, const char* str, char c) {
+	if (!str || !out_count || c == '\0') return PNULL;
+	*out_count = 0;
 
-    usize_t n = strlen(str);
-    usize_t coccur = 0;
+	usize_t last_n = 0;
+	usize_t fsz = strlen(str) + 1; // Optimisation
+	usize_t fcnt = 1;
 
-    const char* cstr = str;
-
-    for (usize_t i = 0; i < n; i++) {
-        cstr = (char*)(str + i);
-        if (str[i] == c) {
-            coccur++;
-            if (occurrence == 0 || coccur == occurrence) {
-                usize_t s = first_part ? i + 2 : n - (i + 2);
-                if (s == 0) return PNULL;
-                char* split = alloc(s);
-                if (!split) return PNULL;
-
-                if (first_part) strscopy(split, cstr, s);
-                else strscopy(split, str, s);
-                return split;
-            }
-        }
+    for (const char* p = str; *p; p++) {
+        if (*p == c) fcnt++;
     }
-    return PNULL;
+
+	if (fcnt < 2) return PNULL; // Nothing to split
+	if (fcnt > ((usize_t)-1 - fsz) / sizeof(char*)) return PNULL; // Overflow
+
+	char** arr = (char**)alloc(fcnt*sizeof(char*) + fsz); // Array | Data
+	if (!arr) return PNULL;
+	char* data = (char*)(arr + fcnt);
+
+	*out_count = fcnt;
+
+	last_n = 0;
+	usize_t part = 0;
+	const char* last_p = str;
+
+	for (const char* p = str; *p; p++) {
+		char ch = *p;
+
+		if (ch == c) {
+			char* to = data;
+			
+			if (last_n > 0) copybuf(to, last_p, last_n);
+			to[last_n] = '\0';
+
+			arr[part++] = to;
+			data += last_n + 1;
+			
+			last_n = 0;
+			last_p = (const char*)((u8*)p + 1);
+			continue;
+		}
+
+		last_n++;
+	}
+	
+	char* final_to = data;
+
+	last_n = strlen(last_p);
+	if (last_n > 0) copybuf(final_to, last_p, last_n);
+	final_to[last_n] = '\0';
+
+	arr[part++] = final_to;
+	return arr;
 }
 
-__IFN bool strcat(char* dest, const char* src) {
+__IFN bool strconcat(char* dest, const char* src) {
 	if (!dest || !src) return false;
 
 	usize_t n = strlen(dest);
-	char* f = (char*)(dest + n + 1);
+	char* f = (char*)(dest + n);
 
 	usize_t n1 = strlen(src) + 1; // +1 for NULL Terminator
 	return copybuf(f, src, n1);
 }
 
-__IFN bool strscat(char* dest, const char* src, usize_t size) {
+__IFN bool strsconcat(char* dest, const char* src, usize_t size) {
 	if (!dest || !src) return false;
 	if (size < 1) return true;
 
 	usize_t n = strlen(dest);
-	usize_t n1 = strlen(src) + 1; // +1 for NULL Terminator
+	usize_t n1 = strlen(src);
 	usize_t sz = min(size, n1);
-	char* f = (char*)(dest + n + 1);
+	char* f = (char*)(dest + n);
 	
 	if (!copybuf(f, src, sz)) return false;
-	f[sz-1] = '\0';
+	f[sz] = '\0';
 	return true;
 }
 
