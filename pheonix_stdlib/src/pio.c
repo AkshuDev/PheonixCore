@@ -1301,20 +1301,17 @@ __IFN int fmsprint(char* dst, usize_t max_size, const char* format, ...) {
 	if (!dst || !format) return -1;
 	if (max_size < 1) return 0;
 
-	ulen_t sz = strlen(dst);
-	ulen_t msz = min(sz, max_size);
-
 	// Make fake PIO_Stream
 	PIO_Stream pio = {
-		.string_md.string_size = msz,
+		.string_md.string_size = max_size,
 		.string_md.valid = true,
 
 		.last_err_func = PNULL,
 		.last_err_xstr = PNULL,
 
 		.stream.buf = (u8*)dst,
-		.stream.len = msz,
-		.stream.cap = msz,
+		.stream.len = 0,
+		.stream.cap = max_size,
 		.stream.type = PSTREAM_TYPE_STRING,
 		.stream.md_err = PIO_ERR_NONE,
 		.stream.flags = PSTREAM_FLAG_WRITE,
