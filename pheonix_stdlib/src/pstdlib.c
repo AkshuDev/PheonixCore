@@ -56,6 +56,11 @@ __IFN llong_t __plib_syscall(int id, ...) {
     llong_t ret = 0;
     llong_t args[6] = {0};
 
+	#if defined(_WIN32)
+		(void)args;
+		return -1;
+	#endif
+
     va_list ap;
     start_va(ap, id);
     for (int i = 0; i < 6; i++) args[i] = va_arg(ap, llong_t);
@@ -173,11 +178,10 @@ __IFN void* exalloc(usize_t size, uint_t type, void* link, bool auto_free) {
             ptr = PNULL;
         }
     #elif defined(_WIN32)
-        if (type & ALLOC_MEMTYPE_EXEC && type & ALLOC_MEMTYPE_READ &&
-            type & ALLOC_MEMTYPE_WRITE)
+        if ((type & ALLOC_MEMTYPE_EXEC) && (type & ALLOC_MEMTYPE_READ) && (type & ALLOC_MEMTYPE_WRITE))
             prot = PAGE_EXECUTE_READWRITE;
-        else if (type & ALLOC_MEMTYPE_EXEC && type & ALLOC_MEMTYPE_READ)
-            prot = PAGE_EXECUTE_READ 
+        else if ((type & ALLOC_MEMTYPE_EXEC) && (type & ALLOC_MEMTYPE_READ))
+            prot = PAGE_EXECUTE_READ;
         else if (type & ALLOC_MEMTYPE_EXEC) 
             prot = PAGE_EXECUTE;
         else if (type & ALLOC_MEMTYPE_NONE)
@@ -1029,10 +1033,10 @@ __IFN nstime_t time_ns(void) {
 		if (!QueryPerformanceCounter(&t)) return 0;
 		if (!QueryPerformanceFrequency(&f)) return 0;
 
-		uint64_t ticks = (uint64_t)t.QuadPart;
-    	uint64_t freq = (uint64_t)f.QuadPart;
-		uint64_t seconds = ticks / freq;
-    	uint64_t remainder = ticks % freq;
+		u64 ticks = (u64)t.QuadPart;
+    	u64 freq = (u64)f.QuadPart;
+		u64 seconds = ticks / freq;
+    	u64 remainder = ticks % freq;
 
 		return (nstime_t)((seconds * 1000000000ULL) + ((remainder * 1000000000ULL) / freq));
 	#elif defined(__linux__)

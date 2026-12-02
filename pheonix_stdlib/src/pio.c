@@ -167,24 +167,21 @@ __IFN bool sfile_md(const char* path, PIO_FileMD* out, PIO_Stream* s) {
 	#if defined(_WIN32)
 		if (s) {
 			FILE_BASIC_INFO data = {0};
-			if (!GetFileInformationByHandleEx(p->stream.handle, FileBasicInfo, &data, sizeof(data))) return false;
+			if (!GetFileInformationByHandleEx((void*)s->stream.handle, FileBasicInfo, &data, sizeof(data))) return false;
 
 			ULARGE_INTEGER ull;
 
-			ull.LowPart = ((FILETIME)data.CreationTime).dwLowDateTime;
-			ull.HighPart = ((FILETIME)data.CreationTime).dwHighDateTime;
+			ull.QuadPart = (ULONGLONG)data.CreationTime.QuadPart;
 			ret.creation_time = (timestamp_t)((ull.QuadPart / WIN32_FILETIME_RESOLUTION) - WIN32_FILETIME_EPOCH_OFFSET);
-			
-			ull.LowPart = ((FILETIME)data.LastWriteTime).dwLowDateTime;
-			ull.HighPart = ((FILETIME)data.LastWriteTime).dwHighDateTime;
+
+			ull.QuadPart = (ULONGLONG)data.LastWriteTime.QuadPart;
 			ret.modified_time = (timestamp_t)((ull.QuadPart / WIN32_FILETIME_RESOLUTION) - WIN32_FILETIME_EPOCH_OFFSET);
 
-			ull.LowPart = ((FILETIME)data.LastAccessTime).dwLowDateTime;
-			ull.HighPart = ((FILETIME)data.LastAccessTime).dwHighDateTime;
+			ull.QuadPart = (ULONGLONG)data.LastAccessTime.QuadPart;
 			ret.last_access_time = (timestamp_t)((ull.QuadPart / WIN32_FILETIME_RESOLUTION) - WIN32_FILETIME_EPOCH_OFFSET);
 
 			FILE_STANDARD_INFO data2 = {0};
-			if (!GetFileInformationByHandleEx(p->stream.handle, FileStandardInfo, &data2, sizeof(data2))) return false;
+			if (!GetFileInformationByHandleEx((void*)s->stream.handle, FileStandardInfo, &data2, sizeof(data2))) return false;
 			ret.file_size = (ulen_t)data2.EndOfFile.QuadPart;
 		} else {
 			WIN32_FILE_ATTRIBUTE_DATA data = {0};
@@ -248,7 +245,7 @@ __IFN PIO_Stream* sopen_file(const char* path, PStreamFlags flags) {
     if (!pio) return PNULL;
 
     #if defined(_WIN32)
-		pio->stream.handle = INVALID_HANDLE_VALUE;
+		pio->stream.handle = (ptr_t)INVALID_HANDLE_VALUE;
 
         DWORD access = 0;
         if (flags & PSTREAM_FLAG_READ) access |= GENERIC_READ;
@@ -522,7 +519,7 @@ static bool i_sseek(PIO_Stream* pio, len_t offset, int origin, bool only_sys) {
 					return false;
 				}
 
-				pio->stream.sfilepos = (uoff_t)new_pos.QuadPart;
+				pio->stream.sfilepos = (ulen_t)new_pos.QuadPart;
 				pio->stream.filepos = pio->stream.sfilepos;
 			#else
 				long ret = lseek((int)pio->stream.handle, offset, origin);
@@ -937,11 +934,11 @@ __IFN int print(const char* str, usize_t size) {
 	if (size < 1) return 0;
 
     #if defined(_WIN32)
-        if (PStdoutStream->stream.handle == INVALID_HANDLE_VALUE) return -1;
+        if (PStdoutStream->stream.handle == (ptr_t)INVALID_HANDLE_VALUE) return -1;
 
-        int chars_written;
-        WriteConsole(PStdoutStream->stream.handle, str, size, &chars_written, PNULL);
-        return chars_written;
+        DWORD chars_written;
+        WriteConsole((void*)PStdoutStream->stream.handle, str, size, &chars_written, PNULL);
+        return (int)chars_written;
     #else
         return swrite(PStdoutStream, str, size);
     #endif

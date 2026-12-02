@@ -248,9 +248,9 @@ struct PEHdlr {
 // Functions
 #if defined(_WIN32)
     #if defined(__IPSTDLIB_BUILD)
-        #define __IFN declspec(dllexport) // Internal Function
+        #define __IFN __declspec(dllexport) // Internal Function
     #else
-        #define __IFN declspec(dllimport) // Internal Function
+        #define __IFN __declspec(dllimport) // Internal Function
     #endif
 #else
     #define __IFN // Internal Function
