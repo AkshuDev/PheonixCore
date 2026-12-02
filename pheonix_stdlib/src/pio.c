@@ -644,60 +644,70 @@ __IFN usize_t sread(PIO_Stream* pio, void* buffer, usize_t size) {
 
 	switch (pio->stream.type) {
 		case PSTREAM_TYPE_FILE: {
-			if (!pio->stream.buf) i_sbuf_init(pio);
-			if (!pio->stream.buf) goto syscall;
+			usize_t total = 0;
+			while (total < size) {
+				void* out_buffer = (u8*)buffer + total;
+				usize_t needed_size = size - total;
 
-			usize_t bytes_read = i_sbuf_read(pio, buffer, size);
-			if (bytes_read < 1) goto syscall;
-			else return bytes_read;
+				if (!pio->stream.buf) i_sbuf_init(pio);
+				if (!pio->stream.buf) goto syscall;
 
-			syscall: {}
-			if (pio->stream.filepos != pio->stream.sfilepos) {
-				if (!i_sseek(pio, pio->stream.filepos, SEEK_SET, true)) return 0; // Error already created
-			}
-
-			bool buf_needed = pio->stream.buf && (size < pio->stream.cap);
-			void* b = buf_needed ? pio->stream.buf : buffer; // Why should we even buffer this?
-			usize_t sz = buf_needed ? pio->stream.cap : size;
-
-			usize_t received = 0;
-			#if defined(_WIN32)
-				DWORD read = 0;
-				if (!ReadFile((HANDLE)pio->stream.handle, b, (DWORD)sz, &read, PNULL)) {
-					pio->stream.md_err = PIO_ERR_READ;
-					pio->last_err_xstr = "'ReadFile' failed";
-					pio->last_err_func = "sread";
-					return 0;
+				usize_t bytes_read = i_sbuf_read(pio, out_buffer, needed_size);
+				if (bytes_read > 0) {
+					total += bytes_read;
+					continue;
 				}
 
-				received = (usize_t)read;
-			#else
-				long ret = read((int)pio->stream.handle, b, sz);
-				if (ret < 0) {
-					pio->stream.md_err = PIO_ERR_READ;
-					pio->last_err_xstr = "'read' returned negative value";
-					pio->last_err_func = "sread";
-					return 0;
+				syscall: {}
+				if (pio->stream.filepos != pio->stream.sfilepos) {
+					if (!i_sseek(pio, pio->stream.filepos, SEEK_SET, true)) break; // Error already created
 				}
 
-				received = (usize_t)ret;
-			#endif
+				bool buf_needed = pio->stream.buf && (needed_size < pio->stream.cap);
+				void* b = buf_needed ? pio->stream.buf : out_buffer; // Why should we even buffer this?
+				usize_t sz = buf_needed ? pio->stream.cap : needed_size;
 
-			if (buf_needed) {
-				usize_t delivered = min(size, received);
+				usize_t received = 0;
+				#if defined(_WIN32)
+					DWORD read = 0;
+					if (!ReadFile((HANDLE)pio->stream.handle, b, (DWORD)min(sz, (usize_t)0x7FFFFFFF), &read, PNULL)) {
+						pio->stream.md_err = PIO_ERR_READ;
+						pio->last_err_xstr = "'ReadFile' failed";
+						pio->last_err_func = "sread";
+						break;
+					}
 
-				pio->stream.spos = pio->stream.sfilepos + delivered;
-				pio->stream.len = received - delivered; // If anything left dude....
-				copybuf(buffer, pio->stream.buf, delivered);
+					received = (usize_t)read;
+				#else
+					long ret = read((int)pio->stream.handle, b, sz);
+					if (ret < 0) {
+						pio->stream.md_err = PIO_ERR_READ;
+						pio->last_err_xstr = "'read' returned negative value";
+						pio->last_err_func = "sread";
+						break;
+					}
+
+					received = (usize_t)ret;
+				#endif
+
+				if (received < 1) break;
+
+				usize_t delivered = received;
+				if (buf_needed) {
+					delivered = min(needed_size, received);
+
+					pio->stream.spos = (ulen_t)pio->stream.sfilepos;
+					pio->stream.len = received;
+
+					copybuf(out_buffer, pio->stream.buf, delivered);
+				}
 
 				pio->stream.filepos += delivered;
 				pio->stream.sfilepos += received;
-				return delivered;
-			}
 
-			pio->stream.filepos += received;
-			pio->stream.sfilepos += received;
-			return received;
+				total += delivered;
+			}
+			return total;
 		}
 
 		case PSTREAM_TYPE_STRING: {
@@ -713,6 +723,10 @@ __IFN usize_t sread(PIO_Stream* pio, void* buffer, usize_t size) {
 				pio->last_err_xstr = "String Stream doesn't have a destination string";
 				pio->last_err_func = "sread";
 				return 0;
+			}
+
+			if (pio->stream.sfilepos != pio->stream.filepos) {
+				pio->stream.sfilepos = pio->stream.filepos;
 			}
 
 			if (pio->stream.sfilepos < 0 || pio->stream.sfilepos > (len_t)pio->stream.len) {
