@@ -276,6 +276,12 @@ Do not use, only to be used by PSRT (Pheonix Startup Runtime)
 */
 __IFN void __plib_reset_env(char** envp, usize_t envp_count);
 
+/*
+Initialize -
+Do not use, only to be used by PSRT (Pheonix Startup Runtime)
+*/
+__IFN void __plib_initialize(char** argc, usize_t argv, char** envp, usize_t envp_count);
+
 /* Copy Buffer -
 Copy Memory from one place to another with specified size
 */

@@ -41,16 +41,20 @@ static void __attribute__((noreturn)) __plib_abort_werror(const char* reason) {
 	abort();
 }
 
-static char** env_vars = PNULL;
-static size_t env_count = 0;
+static bool __plib_initialized = false;
+static char** __plib_argv = PNULL;
+static usize_t __plib_argc = 0;
 
-static void** exalloc_ptrs = PNULL;
-static usize_t exalloc_capacity = 0;
-static usize_t exalloc_count = 0;
-static usize_t* exalloc_free_stack = PNULL;
-static usize_t exalloc_free_count = 0;
+static char** __plib_env_vars = PNULL;
+static usize_t __plib_env_count = 0;
 
-static struct PEHdlr* exit_handlers = PNULL;
+static void** __plib_exalloc_ptrs = PNULL;
+static usize_t __plib_exalloc_capacity = 0;
+static usize_t __plib_exalloc_count = 0;
+static usize_t* __plib_exalloc_free_stack = PNULL;
+static usize_t __plib_exalloc_free_count = 0;
+
+static struct PEHdlr* __plib_exit_handlers = PNULL;
 
 __IFN llong_t __plib_syscall(int id, ...) {
     llong_t ret = 0;
@@ -145,10 +149,52 @@ __IFN llong_t __plib_syscall(int id, ...) {
 }
 
 __IFN void __plib_reset_env(char** envp, usize_t envp_count) {
-    env_vars = alloc(envp_count * sizeof(char*));
-    if (env_vars) {
-        copybuf(env_vars, envp, sizeof(char*) * envp_count);
-    }
+	__plib_env_count = 0;
+	__plib_env_vars = PNULL;
+
+	#if defined(_WIN32)
+		(void)envp_count;
+		char* block = (char*)envp;
+
+		int count = 0;
+		for (char* p = block; *p; p += strlen(p) + 1) count++;
+		if (count < 1) return;
+
+		__plib_env_vars = alloc((count + 1) * sizeof(char*));
+		if (!__plib_env_vars) return;
+
+		char* p = block;
+		for (int i = 0; i < count; i++) {
+			__plib_env_vars[i] = p;
+			p += strlen(p) + 1;
+		}
+		__plib_env_vars[count] = NULL;
+		__plib_env_count = count;
+	#else
+		__plib_env_vars = alloc((envp_count + 1) * sizeof(char*));
+		if (!__plib_env_vars) return;
+		
+		if (envp_count > 0) copybuf(__plib_env_vars, envp, sizeof(char*) * envp_count);
+		__plib_env_vars[envp_count] = NULL;
+
+		__plib_env_count = envp_count;
+	#endif
+}
+
+__IFN void __plib_initialize(char** argv, usize_t argc, char** envp, usize_t envp_count) {
+	if (__plib_initialized) return;
+
+	__plib_argc = argc;
+	__plib_argv = argv;
+
+	__plib_reset_env(envp, envp_count);
+	__pio_init_streams();
+
+	__plib_initialized = true;
+}
+
+__IFN void __main(void) {
+	__plib_initialize(PNULL, 0, PNULL, 0);
 }
 
 __IFN uoff_t findbyte(const void* search_area, byte_t byte, usize_t size) {
@@ -226,31 +272,31 @@ __IFN void* exalloc(usize_t size, uint_t type, void* link, bool auto_free) {
     void* rptr = (void*)((ubyte_t*)ptr + sizeof(struct PHM_Hdr));
     if (auto_free) {
         usize_t idx = 0;
-        if (exalloc_free_count > 0) {
-            idx = exalloc_free_stack[--exalloc_free_count];
+        if (__plib_exalloc_free_count > 0) {
+            idx = __plib_exalloc_free_stack[--__plib_exalloc_free_count];
         } else {
-            if (exalloc_count >= exalloc_capacity) {
-                usize_t newcap = exalloc_capacity ? exalloc_capacity * 2 : 16;
+            if (__plib_exalloc_count >= __plib_exalloc_capacity) {
+                usize_t newcap = __plib_exalloc_capacity ? __plib_exalloc_capacity * 2 : 16;
                 
                 void* nptr = exalloc(newcap * sizeof(void*), ALLOC_MEMTYPE_READ | ALLOC_MEMTYPE_WRITE, PNULL, false);
                 if (!nptr) return rptr; // Cant auto free this
-                copybuf(nptr, exalloc_ptrs, sizeof(void*) * exalloc_capacity);
-                dealloc(exalloc_ptrs);
-                exalloc_ptrs = nptr;
+                copybuf(nptr, __plib_exalloc_ptrs, sizeof(void*) * __plib_exalloc_capacity);
+                dealloc(__plib_exalloc_ptrs);
+                __plib_exalloc_ptrs = nptr;
 
                 nptr = exalloc(newcap * sizeof(usize_t), ALLOC_MEMTYPE_READ | ALLOC_MEMTYPE_WRITE, PNULL, false);
                 if (!nptr) return rptr;
-                copybuf(nptr, exalloc_free_stack, sizeof(usize_t) * exalloc_capacity);
-                dealloc(exalloc_free_stack);
-                exalloc_free_stack = nptr;
+                copybuf(nptr, __plib_exalloc_free_stack, sizeof(usize_t) * __plib_exalloc_capacity);
+                dealloc(__plib_exalloc_free_stack);
+                __plib_exalloc_free_stack = nptr;
 
-                exalloc_capacity = newcap;
+                __plib_exalloc_capacity = newcap;
             }
 
-            idx = exalloc_count++;
+            idx = __plib_exalloc_count++;
         }
 
-        exalloc_ptrs[idx] = rptr;
+        __plib_exalloc_ptrs[idx] = rptr;
 
         hdr->auto_free_idx = idx;
     }
@@ -271,10 +317,10 @@ static void _dealloc(void* ptr, struct PHM_Hdr* hdr) {
 	if (hdr->next_count > 0 && hdr->next) _dealloc((void*)((u8*)hdr->next + sizeof(struct PHM_Hdr)), hdr->next);
     if (hdr->flags & __PHM_HDR_FLAG_AUTO_FREE__) {
         // Add a free slot
-        if (exalloc_ptrs[hdr->auto_free_idx] == ptr) {
-            exalloc_ptrs[hdr->auto_free_idx] = PNULL;
-            if (exalloc_free_count < exalloc_capacity)
-                exalloc_free_stack[exalloc_free_count++] = hdr->auto_free_idx;
+        if (__plib_exalloc_ptrs[hdr->auto_free_idx] == ptr) {
+            __plib_exalloc_ptrs[hdr->auto_free_idx] = PNULL;
+            if (__plib_exalloc_free_count < __plib_exalloc_capacity)
+                __plib_exalloc_free_stack[__plib_exalloc_free_count++] = hdr->auto_free_idx;
         }
     }
 
@@ -540,11 +586,11 @@ __IFN bool strsconcat(char* dest, const char* src, usize_t size) {
 }
 
 __IFN char* retenv(const char* name) {
-    if (!env_vars || !name) return PNULL;
+    if (!__plib_env_vars || !name) return PNULL;
 
     usize_t len = strlen(name);
-    for (size_t i = 0; i < env_count; i++) {
-        char* e = env_vars[i];
+    for (size_t i = 0; i < __plib_env_count; i++) {
+        char* e = __plib_env_vars[i];
         if (!e) continue;
 
         if (!strscmp(e, (char*)name, len) && e[len] == '=') {
@@ -555,14 +601,14 @@ __IFN char* retenv(const char* name) {
 }
 
 __IFN bool assignenv(const char* name, const char* val, bool overwrite) {
-    if (!env_vars || !name || !val) return false;
+    if (!__plib_env_vars || !name || !val) return false;
 
     usize_t nlen = strlen(name);
     usize_t vlen = strlen(val);
 
     // Search existing
-    for (usize_t i = 0; i < env_count; i++) {
-        char* e = env_vars[i];
+    for (usize_t i = 0; i < __plib_env_count; i++) {
+        char* e = __plib_env_vars[i];
         if (!e) continue;
 
         if (!strscmp(e, (char*)name, nlen) && e[nlen] == '=') {
@@ -580,16 +626,16 @@ __IFN bool assignenv(const char* name, const char* val, bool overwrite) {
             copybuf(ne + nlen + 1, val, vlen);
             ne[len - 1] = '\0';
 
-            env_vars[i] = ne;
+            __plib_env_vars[i] = ne;
             return true;
         }
     }
 
     // Not found then append
-    char** new_env = ralloc(env_vars, sizeof(char*) * (env_count + 1));
+    char** new_env = ralloc(__plib_env_vars, sizeof(char*) * (__plib_env_count + 1));
     if (!new_env) return false;
 
-    env_vars = new_env;
+    __plib_env_vars = new_env;
 
     usize_t len = nlen + 1 + vlen + 1;
     char* ne = alloc(len);
@@ -600,7 +646,7 @@ __IFN bool assignenv(const char* name, const char* val, bool overwrite) {
     copybuf(ne + nlen + 1, val, vlen);
     ne[len - 1] = '\0';
 
-    env_vars[env_count++] = ne;
+    __plib_env_vars[__plib_env_count++] = ne;
 
     return true;
 }
@@ -1095,8 +1141,8 @@ __IFN bool aexitf(void (*func)(void)) {
     if (!new_handler) return false;
 
     new_handler->func = func;
-    new_handler->next = exit_handlers;
-    exit_handlers = new_handler;
+    new_handler->next = __plib_exit_handlers;
+    __plib_exit_handlers = new_handler;
 
     return true;
 }
@@ -1104,7 +1150,7 @@ __IFN bool aexitf(void (*func)(void)) {
 __IFN __attribute__((noreturn)) void exit(int status) {
     // Cleanup
     // Exit Functions
-    struct PEHdlr* curef = exit_handlers;
+    struct PEHdlr* curef = __plib_exit_handlers;
     while (curef) {
         curef->func();
         struct PEHdlr* temp = curef;
@@ -1112,11 +1158,11 @@ __IFN __attribute__((noreturn)) void exit(int status) {
         dealloc(temp); // Free the handler
     }
 
-    if (exalloc_ptrs) {
-        for (usize_t i = 0; i < exalloc_count; i++) {
-            dealloc(exalloc_ptrs[i]);
+    if (__plib_exalloc_ptrs) {
+        for (usize_t i = 0; i < __plib_exalloc_count; i++) {
+            dealloc(__plib_exalloc_ptrs[i]);
         }
-        dealloc(exalloc_ptrs);
+        dealloc(__plib_exalloc_ptrs);
     }
 
     #if defined(__linux__)

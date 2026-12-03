@@ -75,9 +75,9 @@ typedef struct {
 	const char* last_err_func; // The name of the function where the last error occured
 } PIO_Stream;
 
-extern PIO_Stream* PStdoutStream; // Standard output stream
-extern PIO_Stream* PStdinStream; // Standard input stream
-extern PIO_Stream* PStderrStream; // Standard error stream
+extern __IFN PIO_Stream* PStdoutStream; // Standard output stream
+extern __IFN PIO_Stream* PStdinStream; // Standard input stream
+extern __IFN PIO_Stream* PStderrStream; // Standard error stream
 
 #define s_stdout PStdoutStream // Standard output stream
 #define s_stdin PStdinStream // Standard input stream

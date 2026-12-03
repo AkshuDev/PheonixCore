@@ -107,7 +107,7 @@ build_win:
 		CC=x86_64-w64-mingw32-gcc \
 		OS=windows \
 		OUT_LIB=$(BIN_DIR)/windows/$(ARCH)/$(NAME).dll \
-		LDFLAGS="-shared" \
+		LDFLAGS="-shared -Wl,--entry,0" \
 		all
 	@printf "$(C_GREEN) :: Builded Windows DLL$(C_RESET)\n"
 

@@ -20,7 +20,10 @@ BUILD ?= debug
 CC := gcc
 
 CFLAGS_BASE := -nostdlib -fno-stack-protector -ffreestanding -I$(INC_DIR)
-LDFLAGS := -L$(LINK_DIR) -lpstdlib
+EXTRA_LDFLAGS ?=
+PSTDLIB_NAME ?= libpstdlib.so
+
+LDFLAGS := -L$(LINK_DIR) -lpstdlib $(EXTRA_LDFLAGS)
 
 ifeq ($(BUILD),release)
 	CFLAGS := $(CFLAGS_BASE) -O2 -DNDEBUG
@@ -60,6 +63,7 @@ endif
 .PHONY: all clean help build_win dirs
 
 all: dirs $(OBJS)
+	@cp $(LINK_DIR)/$(PSTDLIB_NAME) $(OUT_DIR)/$(PSTDLIB_NAME)
 	@printf "$(C_GREEN)Build done for Arch=$(ARCH) OS=$(OS)\nFiles: $(OBJS)$(C_RESET)\n"
 
 dirs:
@@ -73,11 +77,12 @@ $(OUT_DIR)/%$(OUT_PREFIX): $(SRC_DIR)/%.c
 
 build_win:
 	@printf "$(C_YELLOW) :: Building Windows EXE (MinGW)$(C_RESET)\n"
-	@$(MAKE) \
+	@$(MAKE) --no-print-directory \
 		CC=x86_64-w64-mingw32-gcc \
 		OS=windows \
-		OUT_DIR=$(BIN_DIR)/windows/$(ARCH) \
 		OUT_PREFIX=.exe \
+		EXTRA_LDFLAGS="-lkernel32 -lshell32" \
+		PSTDLIB_NAME="pstdlib.dll" \
 		all
 	@printf "$(C_GREEN) :: Builded Windows EXE$(C_RESET)\n"
 

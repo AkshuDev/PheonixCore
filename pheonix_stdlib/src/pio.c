@@ -147,9 +147,9 @@
 #define WIN32_FILETIME_EPOCH_OFFSET 11644473600ULL
 #define WIN32_FILETIME_RESOLUTION 10000000ULL
 
-PIO_Stream* PStdoutStream = &raw_PStdoutStream;
-PIO_Stream* PStdinStream = &raw_PStdinStream;
-PIO_Stream* PStderrStream = &raw_PStderrStream;
+__IFN PIO_Stream* PStdoutStream = &raw_PStdoutStream;
+__IFN PIO_Stream* PStdinStream = &raw_PStdinStream;
+__IFN PIO_Stream* PStderrStream = &raw_PStderrStream;
 
 __IFN void __pio_init_streams(void) {
     #if defined(_WIN32)
