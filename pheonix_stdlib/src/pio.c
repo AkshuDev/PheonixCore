@@ -131,6 +131,8 @@
 		.last_err_xstr=PNULL,
 		.last_err_func=PNULL
 	};
+#else
+	#error Unsupported platform
 #endif
 
 #if !defined(PIO_STREAM_BUF_CAP)
@@ -214,6 +216,8 @@ __IFN bool sfile_md(const char* path, PIO_FileMD* out, PIO_Stream* s) {
 				if (__plib_syscall(0x50, (llong_t)s->stream.handle, (llong_t)(uptr_t)&st, 0, 0, 0, 0) < 0) return false;
 			#elif __PARCH__ == arm32
 				if (__plib_syscall(0x6C, (llong_t)s->stream.handle, (llong_t)(uptr_t)&st, 0, 0, 0, 0) < 0) return false;
+			#else
+				#error Unsupported architecture
 			#endif
 		} else {
 			#if __PARCH__ == x86_64
@@ -224,6 +228,8 @@ __IFN bool sfile_md(const char* path, PIO_FileMD* out, PIO_Stream* s) {
 				if (__plib_syscall(0x4F, -100LL, (llong_t)(uptr_t)path, (llong_t)(uptr_t)&st, 0LL, 0, 0, 0) < 0) return false;
 			#elif __PARCH__ == arm32
 				if (__plib_syscall(0x6A, (llong_t)(uptr_t)path, (llong_t)(uptr_t)&st, 0, 0, 0, 0) < 0) return false;
+			#else
+				#error Unsupported architecture
 			#endif
 		}
 

@@ -11,6 +11,8 @@
 	#include <sysinfoapi.h>
     #include <memoryapi.h>
     #include <winnt.h>
+#else
+	#error Unsupported platform
 #endif
 
 // Internal structures and macros
@@ -142,7 +144,7 @@ __IFN llong_t __plib_syscall(int id, ...) {
 
 		ret = (llong_t)r0;
 	#else
-		ret = -1;
+		#error Unsupported architecture
 	#endif
 
     return ret;
@@ -240,10 +242,10 @@ __IFN void* exalloc(usize_t size, uint_t type, void* link, bool auto_free) {
             prot = PAGE_NOACCESS;
 
         ptr = VirtualAlloc(PNULL, size + sizeof(struct PHM_Hdr), MEM_COMMIT | MEM_RESERVE, prot);
-	#elif defined(__AOS__)
-		ptr = PNULL; // Not yet implemented
+	// #elif defined(__AOS__)
+	// 	ptr = PNULL; // Not yet implemented
     #else
-        ptr = PNULL;
+		#error Unsupported platform
     #endif
     
     if (!ptr) return PNULL;
@@ -331,6 +333,8 @@ static void _dealloc(void* ptr, struct PHM_Hdr* hdr) {
         munmap((void* )hdr, size); // Hdr already points to the starting pos
     #elif defined(_WIN32)
         VirtualFree((void* )hdr, size, MEM_RELEASE);
+	#else
+		#error Unsupported platform
     #endif
 }
 
@@ -1064,6 +1068,8 @@ __IFN timestamp_t time_unix(void) {
             if (__plib_syscall(263, 0LL, (llong_t)(uptr_t)&ts, 0, 0, 0, 0) < 0) return 0;
         #elif __PARCH__ == arm64
             if (__plib_syscall(113, 0LL, (llong_t)(uptr_t)&ts, 0, 0, 0, 0) < 0) return 0;
+		#else
+			#error Unsupported architecture
         #endif
 
 		return (timestamp_t)ts.tv_sec;
@@ -1100,6 +1106,8 @@ __IFN nstime_t time_ns(void) {
             if (__plib_syscall(263, 1LL, (llong_t)(uptr_t)&ts, 0, 0, 0, 0) < 0) return 0;
         #elif __PARCH__ == arm64
             if (__plib_syscall(113, 1LL, (llong_t)(uptr_t)&ts, 0, 0, 0, 0) < 0) return 0;
+		#else
+			#error Unsupported architecture
         #endif
 
 		return (nstime_t)((ts.tv_sec * 1000000000LL) + ts.tv_nsec);
@@ -1117,7 +1125,36 @@ __IFN mstime_t time_ms(void) {
 }
 
 __IFN stime_t time_s(void) {
-	return (stime_t)(time_ns() / 1000000000);
+	#if defined(_WIN32)
+		LARGE_INTEGER t;
+		LARGE_INTEGER f;
+		if (!QueryPerformanceCounter(&t)) return 0;
+		if (!QueryPerformanceFrequency(&f)) return 0;
+
+		return (stime_t)(t.QuadPart / f.QuadPart);
+	#elif defined(__linux__)
+		struct timespec {
+         	long int tv_sec;// seconds
+            long tv_nsec; // nanoseconds
+        };
+
+		struct timespec ts = {0};
+		#if __PARCH__ == x86_64
+            if (__plib_syscall(228, 1LL, (llong_t)(uptr_t)&ts, 0, 0, 0, 0) < 0) return 0;
+        #elif __PARCH__ == x86
+            if (__plib_syscall(265, 1LL, (llong_t)(uptr_t)&ts, 0, 0, 0, 0) < 0) return 0;
+        #elif __PARCH__ == arm32
+            if (__plib_syscall(263, 1LL, (llong_t)(uptr_t)&ts, 0, 0, 0, 0) < 0) return 0;
+        #elif __PARCH__ == arm64
+            if (__plib_syscall(113, 1LL, (llong_t)(uptr_t)&ts, 0, 0, 0, 0) < 0) return 0;
+		#else
+			#error Unsupported architecture
+        #endif
+
+		return (stime_t)ts.tv_nsec;
+	#else
+		#error Unsupported platform
+	#endif
 }
 
 __IFN i64 append_i64(i64 a, i64 b) {
@@ -1175,9 +1212,13 @@ __IFN __attribute__((noreturn)) void exit(int status) {
             __plib_syscall(248, (llong_t)status, 0, 0, 0, 0, 0);
         #elif __PARCH__ == arm64
             __plib_syscall(94, (llong_t)status, 0, 0, 0, 0, 0);
+		#else
+			#error Unsupported architecture
         #endif
     #elif defined(_WIN32)
         ExitProcess((unsigned int)status);
+	#else
+		#error Unsupported platform
     #endif
 
     __builtin_unreachable();
@@ -1194,9 +1235,13 @@ __IFN __attribute__((noreturn)) void abort(void) {
             __plib_syscall(248, 134, 0, 0, 0, 0, 0);
         #elif __PARCH__ == arm64
             __plib_syscall(94, 134, 0, 0, 0, 0, 0);
+		#else
+			#error Unsupported architecture
         #endif
     #elif defined(_WIN32)
         TerminateProcess(GetCurrentProcess(), 6);
+	#else
+		#error Unsupported platform
     #endif
 
 	__builtin_trap();
