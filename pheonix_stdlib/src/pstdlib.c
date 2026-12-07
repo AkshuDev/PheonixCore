@@ -1151,7 +1151,7 @@ __IFN stime_t time_s(void) {
 			#error Unsupported architecture
         #endif
 
-		return (stime_t)ts.tv_nsec;
+		return (stime_t)ts.tv_sec;
 	#else
 		#error Unsupported platform
 	#endif
