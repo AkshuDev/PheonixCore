@@ -9,7 +9,7 @@
 
 #include <elf.h>
 
-static const char* _pdl_error = NULL;
+static const char* _pdl_error = PNULL;
 
 // Internal structures
 typedef enum PDLFormat {

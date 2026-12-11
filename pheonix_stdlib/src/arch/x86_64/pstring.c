@@ -142,7 +142,7 @@ __IFN const char* strfindc(const char* str, char c, usize_t occurrence) {
 	if (!str) return PNULL;
 
 	while ((uptr_t)str & 0xF) {
-        if (!*str) return NULL;
+        if (!*str) return PNULL;
         if (*str == c) {
             if (occurrence == 0) return str;
             occurrence--;

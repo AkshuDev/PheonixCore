@@ -272,15 +272,21 @@ __IFN llong_t __plib_syscall(int id, ...);
 
 /*
 Reset Environment Variables -
-Do not use, only to be used by PSRT (Pheonix Startup Runtime)
+Do not use, only to be used by PSRT (Pheonix Startup Runtime) or `__plib_initialize`
 */
 __IFN void __plib_reset_env(char** envp, usize_t envp_count);
 
 /*
-Initialize -
-Do not use, only to be used by PSRT (Pheonix Startup Runtime)
+Process Wide PStdlib Initializer -
+Use it (in the very start) only if the process is not compiled with PSRT (Pheonix Startup Runtime)
 */
 __IFN void __plib_initialize(char** argc, usize_t argv, char** envp, usize_t envp_count);
+
+/*
+Process Wide PStdlib Deinitializer -
+Use it (in the very end) only if the process is not compiled with PSRT (Pheonix Startup Runtime) and the pstdlib's `exit` function is not called
+*/
+__IFN void __plib_deinitialize(void);
 
 /* Copy Buffer -
 Copy Memory from one place to another with specified size

@@ -37,6 +37,9 @@ struct __attribute__((aligned(16))) PHM_Hdr {
 	u64 magic; // Magic of the header
 };
 
+// Forward declaration of static functions
+static void _dealloc(void* ptr, struct PHM_Hdr* hdr, bool append_to_free_list, bool remove_from_auto_free);
+
 // Internal Functions
 static void __attribute__((noreturn)) __plib_abort_werror(const char* reason) {
 	fprints(s_stderr, "<pstdlib: ABORTING>\n\tReason: %s\n", reason ? reason : "UNKNOWN");
@@ -159,25 +162,29 @@ __IFN void __plib_reset_env(char** envp, usize_t envp_count) {
 		char* block = (char*)envp;
 
 		int count = 0;
-		for (char* p = block; *p; p += strlen(p) + 1) count++;
-		if (count < 1) return;
+		if (block) {
+			for (char* p = block; *p; p += strlen(p) + 1) count++;
+		}
 
-		__plib_env_vars = alloc((count + 1) * sizeof(char*));
+		__plib_env_vars = exalloc((count + 1) * sizeof(char*), ALLOC_MEMTYPE_READ | ALLOC_MEMTYPE_WRITE, PNULL, false);
 		if (!__plib_env_vars) return;
 
-		char* p = block;
-		for (int i = 0; i < count; i++) {
-			__plib_env_vars[i] = p;
-			p += strlen(p) + 1;
+		if (block) {
+			char* p = block;
+			for (int i = 0; i < count; i++) {
+				__plib_env_vars[i] = p;
+				p += strlen(p) + 1;
+			}
 		}
-		__plib_env_vars[count] = NULL;
+
+		__plib_env_vars[count] = PNULL;
 		__plib_env_count = count;
 	#else
-		__plib_env_vars = alloc((envp_count + 1) * sizeof(char*));
+		__plib_env_vars = exalloc((envp_count + 1) * sizeof(char*), ALLOC_MEMTYPE_READ | ALLOC_MEMTYPE_WRITE, PNULL, false);
 		if (!__plib_env_vars) return;
 		
 		if (envp_count > 0) copybuf(__plib_env_vars, envp, sizeof(char*) * envp_count);
-		__plib_env_vars[envp_count] = NULL;
+		__plib_env_vars[envp_count] = PNULL;
 
 		__plib_env_count = envp_count;
 	#endif
@@ -193,6 +200,57 @@ __IFN void __plib_initialize(char** argv, usize_t argc, char** envp, usize_t env
 	__pio_init_streams();
 
 	__plib_initialized = true;
+}
+
+__IFN void __plib_deinitialize(void) {
+	if (!__plib_initialized) return;
+
+	if (__plib_exalloc_ptrs) {
+        for (usize_t i = 0; i < __plib_exalloc_count; i++) {
+			if (!__plib_exalloc_ptrs[i]) continue;
+			
+			struct PHM_Hdr* hdr = (struct PHM_Hdr*)((u8*)__plib_exalloc_ptrs[i] - sizeof(struct PHM_Hdr));
+            _dealloc(__plib_exalloc_ptrs[i], hdr, false, false);
+        }
+        
+		struct PHM_Hdr* hdr = (struct PHM_Hdr*)((u8*)__plib_exalloc_ptrs - sizeof(struct PHM_Hdr));
+        _dealloc(__plib_exalloc_ptrs, hdr, false, false);
+		__plib_exalloc_ptrs = PNULL;
+    }
+	__plib_exalloc_count = 0;
+	__plib_exalloc_capacity = 0;
+
+	if (__plib_exalloc_free_stack) {
+		struct PHM_Hdr* hdr = (struct PHM_Hdr*)((u8*)__plib_exalloc_free_stack - sizeof(struct PHM_Hdr));
+        _dealloc(__plib_exalloc_free_stack, hdr, false, false);
+		__plib_exalloc_free_stack = PNULL;
+	}
+	__plib_exalloc_free_count = 0;
+
+	if (__plib_exit_handlers) {
+		struct PEHdlr* hdlr = __plib_exit_handlers;
+		while (hdlr) {
+			struct PEHdlr* to_free = hdlr;
+			hdlr = hdlr->next;
+
+			struct PHM_Hdr* hdr = (struct PHM_Hdr*)((u8*)to_free - sizeof(struct PHM_Hdr));
+        	_dealloc(to_free, hdr, false, false);
+		}
+
+		__plib_exit_handlers = PNULL;
+	}
+
+	if (__plib_env_vars) {
+		struct PHM_Hdr* hdr = (struct PHM_Hdr*)((u8*)__plib_env_vars - sizeof(struct PHM_Hdr));
+        _dealloc(__plib_env_vars, hdr, false, false);
+		__plib_env_vars = PNULL;
+	}
+	__plib_env_count = 0;
+
+	__plib_argv = PNULL;
+	__plib_argc = 0;
+	
+	__plib_initialized = false;
 }
 
 __IFN void __main(void) {
@@ -310,18 +368,18 @@ __IFN void* alloc(usize_t size) {
     return exalloc(size, ALLOC_MEMTYPE_READ | ALLOC_MEMTYPE_WRITE, PNULL, true);
 }
 
-static void _dealloc(void* ptr, struct PHM_Hdr* hdr) {
+static void _dealloc(void* ptr, struct PHM_Hdr* hdr, bool append_to_free_list, bool remove_from_auto_free) {
     if (!hdr) return;
 
 	if (hdr->magic != __PHM_HDR_MAGIC__) __plib_abort_werror("(in function dealloc) Provided pointer is corrupt/invalid!");
     if (!(hdr->flags & __PHM_HDR_FLAG_ALLOCATED__)) __plib_abort_werror("(in function dealloc) Provided pointer is corrupt/invalid!");
 
-	if (hdr->next_count > 0 && hdr->next) _dealloc((void*)((u8*)hdr->next + sizeof(struct PHM_Hdr)), hdr->next);
+	if (hdr->next_count > 0 && hdr->next) _dealloc((void*)((u8*)hdr->next + sizeof(struct PHM_Hdr)), hdr->next, append_to_free_list, remove_from_auto_free);
     if (hdr->flags & __PHM_HDR_FLAG_AUTO_FREE__) {
         // Add a free slot
         if (__plib_exalloc_ptrs[hdr->auto_free_idx] == ptr) {
-            __plib_exalloc_ptrs[hdr->auto_free_idx] = PNULL;
-            if (__plib_exalloc_free_count < __plib_exalloc_capacity)
+            if (remove_from_auto_free) __plib_exalloc_ptrs[hdr->auto_free_idx] = PNULL;
+            if (append_to_free_list && __plib_exalloc_free_count < __plib_exalloc_capacity)
                 __plib_exalloc_free_stack[__plib_exalloc_free_count++] = hdr->auto_free_idx;
         }
     }
@@ -342,7 +400,7 @@ __IFN void dealloc(void* ptr) {
 	if (!ptr) return;
 
 	struct PHM_Hdr* hdr = (struct PHM_Hdr*)((u8*)ptr - sizeof(struct PHM_Hdr));
-    _dealloc(ptr, hdr);
+    _dealloc(ptr, hdr, true, true);
 }
 
 __IFN void* zalloc(usize_t size) {
@@ -1174,7 +1232,7 @@ __IFN i64 append_i64(i64 a, i64 b) {
 __IFN bool aexitf(void (*func)(void)) {
     if (!func) return false;
 
-    struct PEHdlr* new_handler = (struct PEHdlr*)alloc(sizeof(struct PEHdlr));
+    struct PEHdlr* new_handler = (struct PEHdlr*)exalloc(sizeof(struct PEHdlr), ALLOC_MEMTYPE_READ | ALLOC_MEMTYPE_WRITE, PNULL, false);
     if (!new_handler) return false;
 
     new_handler->func = func;
@@ -1190,17 +1248,10 @@ __IFN __attribute__((noreturn)) void exit(int status) {
     struct PEHdlr* curef = __plib_exit_handlers;
     while (curef) {
         curef->func();
-        struct PEHdlr* temp = curef;
         curef = curef->next;
-        dealloc(temp); // Free the handler
     }
 
-    if (__plib_exalloc_ptrs) {
-        for (usize_t i = 0; i < __plib_exalloc_count; i++) {
-            dealloc(__plib_exalloc_ptrs[i]);
-        }
-        dealloc(__plib_exalloc_ptrs);
-    }
+    __plib_deinitialize(); // Deinitializes everything!
 
     #if defined(__linux__)
         // Calls exit_group
