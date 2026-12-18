@@ -72,21 +72,25 @@ char* str = (char*)PNULL;
 
 // Limits
 #define INT64_MAX 0x7FFFFFFFFFFFFFFFLL
-#define INT64_MIN 0x8000000000000000LL
-#define INT32_MAX 0x7FFFFFFFLL
-#define INT32_MIN 0x80000000LL
-#define INT16_MAX 0x7FFFLL
-#define INT16_MIN 0x8000LL
-#define INT8_MAX 0x7FLL
-#define INT8_MIN 0x80LL
+#define INT64_MIN (-0x7FFFFFFFFFFFFFFFLL - 1LL)
+#define INT32_MAX 0x7FFFFFFF
+#define INT32_MIN (-0x7FFFFFFF - 1)
+#define INT16_MAX 0x7FFF
+#define INT16_MIN (-0x7FFF - 1)
+#define INT8_MAX 0x7F
+#define INT8_MIN (-0x7F - 1)
 
 #define INT_MAX INT32_MAX
 #define INT_MIN INT32_MIN
 
 #define UINT64_MAX 0xFFFFFFFFFFFFFFFFULL
-#define UINT32_MAX 0xFFFFFFFFULL
-#define UINT16_MAX 0xFFFFULL
-#define UINT8_MAX 0xFFULL
+#define UINT64_MIN 0ULL
+#define UINT32_MAX 0xFFFFFFFFU
+#define UINT32_MIN 0U
+#define UINT16_MAX 0xFFFFU
+#define UINT16_MIN 0U
+#define UINT8_MAX 0xFFU
+#define UINT8_MIN 0U
 
 #define UINT_MAX UINT32_MAX
 #define UINT_MIN UINT32_MIN
@@ -236,14 +240,6 @@ typedef struct {
     u8* buf; // Internal buffer
     int md_err; // Meta Data: Stores Last Error
 } PStream;
-
-/*
-PEHdlr: Pheonix Exit Handler
-*/
-struct PEHdlr {
-    void (*func)(void);
-    struct PEHdlr* next;
-};
 
 // Functions
 #if defined(_WIN32)
@@ -805,12 +801,20 @@ Returns the system uptime, in seconds
 __IFN stime_t time_s(void);
 
 /*
-Append Exit Functions -
+Append Exit Function -
 Add a new entry to a list of functions that is executed upon exit (not abort)
 
-NOTE: These functions are executed from last appended to first appended
+NOTE: These functions are executed from last appended to first appended (`aexitxf` included)
 */
 __IFN bool aexitf(void (*func)(void));
+
+/*
+Append Exit Extended Function -
+Add a new extended entry to a list of functions that is executed upon exit (not abort)
+
+NOTE: These functions are executed from last appended to first appended (`aexitf` included)
+*/
+__IFN bool aexitxf(void (*func)(void* user_data), void* user_data);
 
 /*
 Exit -

@@ -17,8 +17,9 @@ OPT_LEVEL ?= 3
 # Compiler
 CC := gcc
 
-CFLAGS := -nostdlib -fno-stack-protector -ffreestanding -I$(INC_DIR) -fPIC -Wall -Wextra -O$(OPT_LEVEL) $(EXTRA)
-LDFLAGS := -shared -fPIC
+CFLAGS := -nostdlib -nostartfiles -fno-stack-protector -fno-profile-arcs -fno-test-coverage -ffreestanding -I$(INC_DIR) -fPIC -Wall -Wextra -O$(OPT_LEVEL) $(EXTRA)
+LDFLAGS := -nostartfiles -nostdlib -ffreestanding -shared -fPIC
+LDENDFLAGS :=
 
 # Architecture Optimised Directory
 ARCH_DIR := $(SRC_DIR)/arch/$(ARCH)
@@ -83,7 +84,7 @@ $(OUT_PSRT): $(SRCS_PSRT)
 
 $(OUT_LIB): $(OBJS) $(ARCH_OBJS) $(OBJS_ASM)
 	@printf "$(C_YELLOW)==> Linking $(OUT_LIB)$(C_RESET)\n"
-	@$(CC) $(LDFLAGS) $(OBJS) $(ARCH_OBJS) $(OBJS_ASM) -o $@
+	@$(CC) $(LDFLAGS) $(OBJS) $(ARCH_OBJS) $(OBJS_ASM) -o $@ $(LDENDFLAGS)
 	@printf "$(C_GREEN)==> Linked $(OUT_LIB)$(C_RESET)\n"
 
 $(BUILD_DIR)/%.o: $(SRC_DIR)/%.c
@@ -107,7 +108,8 @@ build_win:
 		CC=x86_64-w64-mingw32-gcc \
 		OS=windows \
 		OUT_LIB=$(BIN_DIR)/windows/$(ARCH)/$(NAME).dll \
-		LDFLAGS="-shared -Wl,--entry,0 -Wl,--out-implib,$(BIN_DIR)/windows/$(ARCH)/lib$(NAME).dll.a" \
+		LDFLAGS="-nostartfiles -nostdlib -ffreestanding -shared -Wl,--entry,0 -Wl,--out-implib,$(BIN_DIR)/windows/$(ARCH)/lib$(NAME).dll.a" \
+		LDENDFLAGS="-lkernel32" \
 		all
 	@printf "$(C_GREEN) :: Builded Windows DLL$(C_RESET)\n"
 

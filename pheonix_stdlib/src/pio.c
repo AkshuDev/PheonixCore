@@ -266,8 +266,8 @@ __IFN PIO_Stream* sopen_file(const char* path, PStreamFlags flags) {
         }
         pio->stream.handle = (uptr_t)h;
     #else
-        int mode = 0;
-        int permissions = 0644;
+        llong_t mode = 0;
+        llong_t permissions = 0644;
         if (flags & PSTREAM_FLAG_READ) mode = O_RDONLY;
         if (flags & PSTREAM_FLAG_WRITE) mode = O_WRONLY | O_CREAT;
         if ((flags & PSTREAM_FLAG_READ) && (flags & PSTREAM_FLAG_WRITE)) mode = O_RDWR | O_CREAT;
@@ -278,7 +278,19 @@ __IFN PIO_Stream* sopen_file(const char* path, PStreamFlags flags) {
             mode |= O_APPEND;
         }
 
-        int fd = open(path, mode, permissions);
+        #if __PARCH__ == x86_64
+			llong_t fd = __plib_syscall(0x2, (llong_t)(uptr_t)path, mode, permissions, 0, 0, 0);
+		#elif __PARCH__ == x86
+			llong_t fd = __plib_syscall(0x5, (llong_t)(uptr_t)path, mode, permissions, 0, 0, 0);
+		#elif __PARCH__ == arm32
+			llong_t fd = __plib_syscall(0x5, (llong_t)(uptr_t)path, mode, permissions, 0, 0, 0);
+		#elif __PARCH__ == arm64
+			// -100LL is AT_FDCWD
+			llong_t fd = __plib_syscall(0x56, (llong_t)-100LL, (llong_t)(uptr_t)path, mode, permissions, 0, 0);
+		#else
+			#error Unsupported architecture
+		#endif
+
         if (fd < 0) {
 			pio->stream.md_err = PIO_ERR_OPEN;
             pio->last_err_xstr = "'open' returned negative file descriptor";
@@ -330,14 +342,27 @@ __IFN PIO_Stream* sopen_dir(const char* path) {
 		pio->stream.cap = sizeof(WIN32_FIND_DATAA);
         pio->stream.handle = (uptr_t)INVALID_HANDLE_VALUE;
     #else
-        DIR* fd = opendir(path);
-        if (!fd) {
+		#if __PARCH__ == x86_64
+			llong_t fd = __plib_syscall(0x2, (llong_t)(uptr_t)path, (llong_t)(O_RDONLY | __O_DIRECTORY), 0LL, 0, 0, 0);
+		#elif __PARCH__ == x86
+			llong_t fd = __plib_syscall(0x5, (llong_t)(uptr_t)path, (llong_t)(O_RDONLY | __O_DIRECTORY), 0LL, 0, 0, 0);
+		#elif __PARCH__ == arm32
+			llong_t fd = __plib_syscall(0x5, (llong_t)(uptr_t)path, (llong_t)(O_RDONLY | __O_DIRECTORY), 0LL, 0, 0, 0);
+		#elif __PARCH__ == arm64
+			// -100LL is AT_FDCWD
+			llong_t fd = __plib_syscall(0x56, (llong_t)-100LL, (llong_t)(uptr_t)path, (llong_t)(O_RDONLY | __O_DIRECTORY), 0LL, 0, 0);
+		#else
+			#error Unsupported architecture
+		#endif
+		
+		if (fd < 0) {
 			pio->stream.md_err = PIO_ERR_OPEN;
             pio->last_err_xstr = "'opendir' returned NULL";
 			pio->last_err_func = "sopen_dir";
             
 			goto error;
         }
+
         pio->stream.handle = (uptr_t)fd;
     #endif
 
@@ -396,7 +421,19 @@ __IFN bool sclose(PIO_Stream* pio) {
 					return false;
 				}
 			#else
-				if (close((int)pio->stream.handle) < 0) {
+				#if __PARCH__ == x86_64
+					llong_t ret = __plib_syscall(0x3, (llong_t)(int)pio->stream.handle, 0, 0, 0, 0, 0);
+				#elif __PARCH__ == x86
+					llong_t = __plib_syscall(0x6, (llong_t)(int)pio->stream.handle, 0, 0, 0, 0, 0);
+				#elif __PARCH__ == arm32
+					llong_t = __plib_syscall(0x6, (llong_t)(int)pio->stream.handle, 0, 0, 0, 0, 0);
+				#elif __PARCH__ == arm64
+					llong_t ret = __plib_syscall(0x39, (llong_t)(int)pio->stream.handle, 0, 0, 0, 0, 0);
+				#else
+					#error Unsupported architecture
+				#endif
+
+				if (ret < 0) {
 					pio->stream.md_err = PIO_ERR_CLOSE;
 					pio->last_err_xstr = "'close' returned negative value (failure)";
 					pio->last_err_func = "sclose";
@@ -415,7 +452,19 @@ __IFN bool sclose(PIO_Stream* pio) {
 					return false;
 				}
 			#else
-				if (closedir((DIR*)pio->stream.handle) < 0) {
+				#if __PARCH__ == x86_64
+					llong_t ret = __plib_syscall(0x3, (llong_t)(int)pio->stream.handle, 0, 0, 0, 0, 0);
+				#elif __PARCH__ == x86
+					llong_t = __plib_syscall(0x6, (llong_t)(int)pio->stream.handle, 0, 0, 0, 0, 0);
+				#elif __PARCH__ == arm32
+					llong_t = __plib_syscall(0x6, (llong_t)(int)pio->stream.handle, 0, 0, 0, 0, 0);
+				#elif __PARCH__ == arm64
+					llong_t ret = __plib_syscall(0x39, (llong_t)(int)pio->stream.handle, 0, 0, 0, 0, 0);
+				#else
+					#error Unsupported architecture
+				#endif
+				
+				if (ret < 0) {
 					pio->stream.md_err = PIO_ERR_CLOSE;
 					pio->last_err_xstr = "'close' returned negative value (failure)";
 					pio->last_err_func = "sclose";
@@ -528,7 +577,18 @@ static bool i_sseek(PIO_Stream* pio, len_t offset, int origin, bool only_sys) {
 				pio->stream.sfilepos = (ulen_t)new_pos.QuadPart;
 				pio->stream.filepos = pio->stream.sfilepos;
 			#else
-				long ret = lseek((int)pio->stream.handle, offset, origin);
+				#if __PARCH__ == x86_64
+					llong_t ret = __plib_syscall(0x8, (llong_t)(int)pio->stream.handle, (llong_t)offset, (llong_t)origin, 0, 0, 0);
+				#elif __PARCH__ == x86
+					llong_t ret = __plib_syscall(0x13, (llong_t)(int)pio->stream.handle, (llong_t)offset, (llong_t)origin, 0, 0, 0);
+				#elif __PARCH__ == arm32
+					llong_t ret = __plib_syscall(0x13, (llong_t)(int)pio->stream.handle, (llong_t)offset, (llong_t)origin, 0, 0, 0);
+				#elif __PARCH__ == arm64
+					llong_t ret = __plib_syscall(0x3E, (llong_t)(int)pio->stream.handle, (llong_t)offset, (llong_t)origin, 0, 0, 0);
+				#else
+					#error Unsupported architecture
+				#endif
+
 				if (ret < 0) {
 					pio->stream.md_err = PIO_ERR_SEEK;
 					pio->last_err_xstr = "'lseek' returned negative value";
@@ -682,7 +742,18 @@ __IFN usize_t sread(PIO_Stream* pio, void* buffer, usize_t size) {
 
 					received = (usize_t)read;
 				#else
-					long ret = read((int)pio->stream.handle, b, sz);
+					#if __PARCH__ == x86_64
+						llong_t ret = __plib_syscall(0x0, (llong_t)(int)pio->stream.handle, (llong_t)(uptr_t)b, (llong_t)sz, 0, 0, 0);
+					#elif __PARCH__ == x86
+						llong_t ret = __plib_syscall(0x3, (llong_t)(int)pio->stream.handle, (llong_t)(uptr_t)b, (llong_t)sz, 0, 0, 0);
+					#elif __PARCH__ == arm32
+						llong_t ret = __plib_syscall(0x3, (llong_t)(int)pio->stream.handle, (llong_t)(uptr_t)b, (llong_t)sz, 0, 0, 0);
+					#elif __PARCH__ == arm64
+						llong_t ret = __plib_syscall(0x3F, (llong_t)(int)pio->stream.handle, (llong_t)(uptr_t)b, (llong_t)sz, 0, 0, 0);
+					#else
+						#error Unsupported architecture
+					#endif
+
 					if (ret < 0) {
 						pio->stream.md_err = PIO_ERR_READ;
 						pio->last_err_xstr = "'read' returned negative value";
@@ -800,7 +871,18 @@ __IFN usize_t swrite(PIO_Stream* pio, const void* buffer, usize_t size) {
 					return (usize_t)written;
 				}
 			#else
-				long ret = write((int)pio->stream.handle, buffer, size);
+				#if __PARCH__ == x86_64
+					llong_t ret = __plib_syscall(0x1, (llong_t)(int)pio->stream.handle, (llong_t)(uptr_t)buffer, (llong_t)size, 0, 0, 0);
+				#elif __PARCH__ == x86
+					llong_t ret = __plib_syscall(0x4, (llong_t)(int)pio->stream.handle, (llong_t)(uptr_t)buffer, (llong_t)size, 0, 0, 0);
+				#elif __PARCH__ == arm32
+					llong_t ret = __plib_syscall(0x4, (llong_t)(int)pio->stream.handle, (llong_t)(uptr_t)buffer, (llong_t)size, 0, 0, 0);
+				#elif __PARCH__ == arm64
+					llong_t ret = __plib_syscall(0x40, (llong_t)(int)pio->stream.handle, (llong_t)(uptr_t)buffer, (llong_t)size, 0, 0, 0);
+				#else
+					#error Unsupported architecture
+				#endif
+
 				if (ret < 0) {
 					pio->stream.md_err = PIO_ERR_WRITE;
 					pio->last_err_xstr = "'write' returned negative value";

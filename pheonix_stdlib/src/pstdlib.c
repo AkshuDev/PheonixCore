@@ -37,6 +37,21 @@ struct __attribute__((aligned(16))) PHM_Hdr {
 	u64 magic; // Magic of the header
 };
 
+/*
+PEHdlr: Pheonix Exit Handler
+*/
+struct __attribute__((aligned(16))) PEHdlr {
+	bool use_xfunc;
+	void (*xfunc)(void* user_data);
+
+	union {
+    	void (*func)(void);
+		void* xfunc_user_data; // for xFunc
+	};
+
+    struct PEHdlr* next;
+};
+
 // Forward declaration of static functions
 static void _dealloc(void* ptr, struct PHM_Hdr* hdr, bool append_to_free_list, bool remove_from_auto_free);
 
@@ -278,8 +293,19 @@ __IFN void* exalloc(usize_t size, uint_t type, void* link, bool auto_free) {
             prot |= PROT_READ;
         if (type & ALLOC_MEMTYPE_WRITE)
             prot |= PROT_WRITE;
-        ptr = mmap(PNULL, size + sizeof(struct PHM_Hdr), prot, MAP_PRIVATE | MAP_ANONYMOUS, -1, 0);
-
+        
+		#if __PARCH__ == x86_64
+			ptr = (void*)(uptr_t)__plib_syscall(0x9, PNULL, (llong_t)(size + sizeof(struct PHM_Hdr)), (llong_t)prot, (llong_t)(MAP_PRIVATE | MAP_ANONYMOUS), -1LL, 0LL);
+		#elif __PARCH__ == x86
+			ptr = (void*)(uptr_t)__plib_syscall(0xC0, PNULL, (llong_t)(size + sizeof(struct PHM_Hdr)), (llong_t)prot, (llong_t)(MAP_PRIVATE | MAP_ANONYMOUS), -1LL, 0LL);
+		#elif __PARCH__ == arm32
+			ptr = (void*)(uptr_t)__plib_syscall(0xC0, PNULL, (llong_t)(size + sizeof(struct PHM_Hdr)), (llong_t)prot, (llong_t)(MAP_PRIVATE | MAP_ANONYMOUS), -1LL, 0LL);
+		#elif __PARCH__ == arm64
+			ptr = (void*)(uptr_t)__plib_syscall(0xDE, PNULL, (llong_t)(size + sizeof(struct PHM_Hdr)), (llong_t)prot, (llong_t)(MAP_PRIVATE | MAP_ANONYMOUS), -1LL, 0LL);
+		#else
+			#error Unsupported architecture
+		#endif
+	
         if (ptr == MAP_FAILED) {
             ptr = PNULL;
         }
@@ -388,7 +414,18 @@ static void _dealloc(void* ptr, struct PHM_Hdr* hdr, bool append_to_free_list, b
     fillbuf(hdr, 0, sizeof(struct PHM_Hdr)); // Invalidate
 
     #if defined(__linux__)
-        munmap((void* )hdr, size); // Hdr already points to the starting pos
+		#if __PARCH__ == x86_64
+			(void)__plib_syscall(0x0B, (llong_t)(uptr_t)hdr, (llong_t)size, 0, 0, 0, 0);
+		#elif __PARCH__ == x86
+			(void)__plib_syscall(0x5B, (llong_t)(uptr_t)hdr, (llong_t)size, 0, 0, 0, 0);
+		#elif __PARCH__ == arm32
+			(void)__plib_syscall(0x5B, (llong_t)(uptr_t)hdr, (llong_t)size, 0, 0, 0, 0);
+		#elif __PARCH__ == arm64
+			(void)__plib_syscall(0xD7, (llong_t)(uptr_t)hdr, (llong_t)size, 0, 0, 0, 0);
+		#else
+			#error Unsupported architecture
+		#endif
+
     #elif defined(_WIN32)
         VirtualFree((void* )hdr, size, MEM_RELEASE);
 	#else
@@ -1235,7 +1272,23 @@ __IFN bool aexitf(void (*func)(void)) {
     struct PEHdlr* new_handler = (struct PEHdlr*)exalloc(sizeof(struct PEHdlr), ALLOC_MEMTYPE_READ | ALLOC_MEMTYPE_WRITE, PNULL, false);
     if (!new_handler) return false;
 
+	new_handler->use_xfunc = false;
     new_handler->func = func;
+    new_handler->next = __plib_exit_handlers;
+    __plib_exit_handlers = new_handler;
+
+    return true;
+}
+
+__IFN bool aexitxf(void (*func)(void* user_data), void* user_data) {
+    if (!func) return false;
+
+    struct PEHdlr* new_handler = (struct PEHdlr*)exalloc(sizeof(struct PEHdlr), ALLOC_MEMTYPE_READ | ALLOC_MEMTYPE_WRITE, PNULL, false);
+    if (!new_handler) return false;
+
+	new_handler->use_xfunc = true;
+    new_handler->xfunc = func;
+	new_handler->xfunc_user_data = user_data;
     new_handler->next = __plib_exit_handlers;
     __plib_exit_handlers = new_handler;
 
@@ -1247,7 +1300,9 @@ __IFN __attribute__((noreturn)) void exit(int status) {
     // Exit Functions
     struct PEHdlr* curef = __plib_exit_handlers;
     while (curef) {
-        curef->func();
+        if (curef->use_xfunc) curef->xfunc(curef->xfunc_user_data);
+		else curef->func();
+
         curef = curef->next;
     }
 

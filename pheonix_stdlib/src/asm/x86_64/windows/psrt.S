@@ -149,6 +149,12 @@ _start_convert_wargv_to_c_argv_done:
 
     ud2 // Undefined
 _start_error:
+	xor %r12d, %r12d
+	xor %r13d, %r13d
+	xor %r14d, %r14d
+	xor %r15d, %r15d
+	xor %ebx, %ebx
+
 	mov __plib_psrt_envp(%rip), %rcx // Get back envp
 	test %rcx, %rcx
 	jz _start_error2
