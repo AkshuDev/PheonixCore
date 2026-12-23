@@ -84,7 +84,7 @@ extern __IFN PIO_Stream* PStderrStream; // Standard error stream
 #define s_stderr PStderrStream // Standard error stream
 
 /*
-__pio_init_streams - Initialize Streams (Auto done when using PSRT)
+__pio_init_streams - Initialize Streams (Automatically done when using PSRT or `__plib_initialize` function)
 Initializes Basic Streams for Operating systems with varying stream handles such as Windows
 */
 __IFN void __pio_init_streams(void);
