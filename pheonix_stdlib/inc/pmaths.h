@@ -57,8 +57,8 @@ typedef struct {u64 bits[4]} float256; // Floating Type with precision of 71-73 
 #define FLOAT32_NAN (__builtin_nanf("")) // Floating point NaN (Not a Number) for `float32` (doesn't raise exceptions)
 #define FLOAT32_QUIET_NAN FLOAT32_NAN // Floating point Quiet NaN (Not a Number) for `float32` (doesn't raise exceptions)
 #define FLOAT32_SIGNALING_NAN (__builtin_nansf("")) // Floating point Signaling NaN (Not a Number) for `float32` (may raise exceptions)
-#define FLOAT32_INFINITY (__builtin_inff("")) // Floating point positive infinity for `float32`
-#define FLOAT32_NEGATIVE_INFINITY (-(__builtin_inff(""))) // Floating point negative infinity for `float32`
+#define FLOAT32_INFINITY (__builtin_inff()) // Floating point positive infinity for `float32`
+#define FLOAT32_NEGATIVE_INFINITY (-(__builtin_inff())) // Floating point negative infinity for `float32`
 
 #define FLOAT_NAN FLOAT32_NAN // Floating point NaN (Not a Number) for float (`float32`) (doesn't raise exceptions)
 #define FLOAT_QUIET_NAN FLOAT32_QUIET_NAN // Floating point Quiet NaN (Not a Number) for float (`float32`) (doesn't raise exceptions)
@@ -69,8 +69,8 @@ typedef struct {u64 bits[4]} float256; // Floating Type with precision of 71-73 
 #define FLOAT64_NAN (__builtin_nan("")) // Floating point NaN (Not a Number) for `float64` (doesn't raise exceptions)
 #define FLOAT64_QUIET_NAN FLOAT64_NAN // Floating point Quiet NaN (Not a Number) for `float64` (doesn't raise exceptions)
 #define FLOAT64_SIGNALING_NAN (__builtin_nans("")) // Floating point Signaling NaN (Not a Number) for `float64` (may raise exceptions)
-#define FLOAT64_INFINITY (__builtin_inf("")) // Floating point positive infinity for `float64`
-#define FLOAT64_NEGATIVE_INFINITY (-(__builtin_inf(""))) // Floating point negative infinity for `float64`
+#define FLOAT64_INFINITY (__builtin_inf()) // Floating point positive infinity for `float64`
+#define FLOAT64_NEGATIVE_INFINITY (-(__builtin_inf())) // Floating point negative infinity for `float64`
 
 #define DOUBLE_NAN FLOAT64_NAN // Floating point NaN (Not a Number) for double (`float64`) (doesn't raise exceptions)
 #define DOUBLE_QUIET_NAN FLOAT64_QUIET_NAN // Floating point Quiet NaN (Not a Number) for double (`float64`) (doesn't raise exceptions)
@@ -89,6 +89,169 @@ typedef struct {u64 bits[4]} float256; // Floating Type with precision of 71-73 
 #define FLOAT256_SIGNALING_NAN ((float256){.bits={((u64)0b01111111111111111111 << 44, 0x0, 0x1), 0x1}}) // Floating point Signaling NaN (Not a Number) for `float256` (may raise exceptions)
 #define FLOAT256_INFINITY ((float256){.bits={((u64)0b01111111111111111111 << 44), 0x0, 0x0, 0x0}}) // Floating point positive infinity for `float256`
 #define FLOAT256_NEGATIVE_INFINITY ((float256){.bits={((u64)0b11111111111111111111 << 44), 0x0, 0x0, 0x0}}) // Floating point negative infinity for `float256`
+
+/*
+Floating Point Exception values
+*/
+typedef enum {
+	FEXCEPTION_NONE = 0, // No exception
+    FEXCEPTION_INVALID = (1 << 0), // A floating point operand was invalid
+    FEXCEPTION_DIVZERO = (1 << 1), // A finite floating point operand was divided by zero
+    FEXCEPTION_OVERFLOW = (1 << 2), // The result was too large to fit in the required floating point type
+    FEXCEPTION_UNDERFLOW = (1 << 3), // A non-zero value was too small to be encoded properly in the required floating point type
+    FEXCEPTION_INEXACT = (1 << 4), // Rounded floating point result doesn't match mathematical exact value
+} FloatingPointExceptions;
+
+/*
+Floating Point Exception structure
+*/
+typedef struct {
+	FloatingPointExceptions value;
+
+	const char* function;
+	const char* msg;
+} FException;
+
+// Internal functions
+#if defined(__IPSTDLIB_BUILD)
+	/*
+	__raise_fexception - Raise Floating Point Exception
+	Raises a floating point exception. Returns true if raised, else false
+	*/
+	bool __raise_fexception(FException fexception);
+#endif
+
+/*
+get_fexception - Get Floating Point Exception
+Returns the last raised floating point exception and clears it
+*/
+__IFN FException get_fexception(void);
+
+/*
+isnan16 - Is Not a Number (`float16`)
+Returns true if `x` is NaN (Not a Number)
+*/
+__IFN bool isnan16(float16 x);
+
+/*
+isnan32 - Is Not a Number (`float32`)
+Returns true if `x` is NaN (Not a Number)
+*/
+__IFN bool isnan32(float32 x);
+
+/*
+isnan64 - Is Not a Number (`float64`)
+Returns true if `x` is NaN (Not a Number)
+*/
+__IFN bool isnan64(float64 x);
+
+/*
+isnan128 - Is Not a Number (`float128`)
+Returns true if `x` is NaN (Not a Number)
+*/
+__IFN bool isnan128(float128 x);
+
+/*
+isnan256 - Is Not a Number (`float256`)
+Returns true if `x` is NaN (Not a Number)
+*/
+__IFN bool isnan256(float256 x);
+
+/*
+isnan - Is Not a Number (`double`)
+Returns true if `x` is NaN (Not a Number)
+*/
+__IFN bool isnan(double x);
+
+/*
+isnanf - Is Not a Number (`float`)
+Returns true if `x` is NaN (Not a Number)
+*/
+__IFN bool isnanf(float x);
+
+/*
+isinf16 - Is Infinity (`float16`)
+Returns true if `x` is infinity
+*/
+__IFN bool isinf16(float16 x);
+
+/*
+isinf32 - Is Infinity (`float32`)
+Returns true if `x` is infinity
+*/
+__IFN bool isinf32(float32 x);
+
+/*
+isinf64 - Is Infinity (`float64`)
+Returns true if `x` is infinity
+*/
+__IFN bool isinf64(float64 x);
+
+/*
+isinf128 - Is Infinity (`float128`)
+Returns true if `x` is infinity
+*/
+__IFN bool isinf128(float128 x);
+
+/*
+isinf256 - Is Infinity (`float256`)
+Returns true if `x` is infinity
+*/
+__IFN bool isinf256(float256 x);
+
+/*
+isinf - Is Infinity (`double`)
+Returns true if `x` is infinity
+*/
+__IFN bool isinf(double x);
+
+/*
+isinff - Is Infinity (`float`)
+Returns true if `x` is infinity
+*/
+__IFN bool isinff(float x);
+
+/*
+isfinite16 - Is Finite (`float16`)
+Returns true if `x` is finite
+*/
+__IFN bool isfinite16(float16 x);
+
+/*
+isfinite32 - Is Finite (`float32`)
+Returns true if `x` is finite
+*/
+__IFN bool isfinite32(float32 x);
+
+/*
+isfinite64 - Is Finite (`float64`)
+Returns true if `x` is finite
+*/
+__IFN bool isfinite64(float64 x);
+
+/*
+isfinite128 - Is Finite (`float128`)
+Returns true if `x` is finite
+*/
+__IFN bool isfinite128(float128 x);
+
+/*
+isfinite256 - Is Finite (`float256`)
+Returns true if `x` is finite
+*/
+__IFN bool isfinite256(float256 x);
+
+/*
+isfinite - Is Finite (`double`)
+Returns true if `x` is finite
+*/
+__IFN bool isfinite(double x);
+
+/*
+isfinitef - Is Finite (`float`)
+Returns true if `x` is finite
+*/
+__IFN bool isfinitef(float x);
 
 /*
 ceil - Ceiling (`double`)
