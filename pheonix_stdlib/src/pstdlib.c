@@ -3,6 +3,7 @@
 #define __IPSTDLIB_BUILD
 #include <pstdlib.h>
 #include <pio.h>
+#include <pmaths.h>
 
 #if defined(__linux__)
     #include <sys/mman.h>
@@ -549,7 +550,7 @@ __IFN bool strscopy(char* dest, const char* src, usize_t size) {
 }
 
 __IFN int strcmp(const char* a, const char* b) {
-	if (!a || !b) return false;
+	if (!a || !b) return -1;
 
     usize_t n1 = strlen(a);
     usize_t n2 = strlen(b);
@@ -560,8 +561,8 @@ __IFN int strcmp(const char* a, const char* b) {
 }
 
 __IFN int strscmp(const char* a, const char* b, usize_t size) {
-	if (!a || !b) return false;
-	if (size == 0) return true;
+	if (!a || !b) return -1;
+	if (size == 0) return 0;
 
     usize_t n1 = strlen(a);
     usize_t n2 = strlen(b);
@@ -603,6 +604,35 @@ __IFN const char* strfindstr(const char* str, const char* substr, psize_t occurr
 
 	if (occurrence < 0) return last_occur;
     return PNULL;
+}
+
+__IFN const char* strfindc(const char* str, char c, psize_t occurrence) {
+	if (!str) return PNULL;
+
+	usize_t coccur = 0;
+
+	const char* last_occur = PNULL;
+	const char* cstr = str;
+
+	for (usize_t i = 0;; i++) {
+		cstr = (const char*)(str + i);
+		if (str[i] == c) {
+			last_occur = cstr;
+			coccur++;
+
+			if (occurrence < 0) goto end_loop;
+			if ((usize_t)occurrence == 0 || coccur == (usize_t)occurrence) {
+				return cstr;
+			}
+		}
+
+		end_loop: {
+			if (!str[i]) break;
+		}
+	}
+
+	if (occurrence < 0) return last_occur;
+	return PNULL;
 }
 
 __IFN char** strsplit(usize_t* out_count, const char* str, char c) {
@@ -711,12 +741,11 @@ __IFN bool assignenv(const char* name, const char* val, bool overwrite) {
         if (!e) continue;
 
         if (!strscmp(e, (char*)name, nlen) && e[nlen] == '=') {
-            if (!overwrite)
-                return true;
+            if (!overwrite) return false;
 
             // Replace existing
             usize_t len = nlen + 1 + vlen + 1;
-            char* ne = alloc(len);
+            char* ne = (char*)alloc(len);
             if (!ne) return false;
 
             // build "name=value"
@@ -731,10 +760,24 @@ __IFN bool assignenv(const char* name, const char* val, bool overwrite) {
     }
 
     // Not found then append
-    char** new_env = ralloc(__plib_env_vars, sizeof(char*) * (__plib_env_count + 1));
+	usize_t new_env_size = sizeof(char*) * (__plib_env_count + 2);
+	char** new_env = (char**)exalloc(new_env_size, ALLOC_MEMTYPE_WRITE | ALLOC_MEMTYPE_READ, PNULL, false); // +1 Extra for NULL
     if (!new_env) return false;
 
-    __plib_env_vars = new_env;
+	struct PHM_Hdr* env_vars_hdr = (struct PHM_Hdr*)((u8*)__plib_env_vars - sizeof(struct PHM_Hdr));
+	// Cant move old data if these conditions are not met
+	if (!(env_vars_hdr->magic & __PHM_HDR_MAGIC__)) goto change;
+    if (!(env_vars_hdr->flags & __PHM_HDR_FLAG_ALLOCATED__)) goto change;
+
+	if (!copybuf(new_env, __plib_env_vars, min(new_env_size, env_vars_hdr->size))) {
+		dealloc(new_env);
+		return false;
+	}
+
+	dealloc(__plib_env_vars);
+	change: {
+    	__plib_env_vars = new_env;
+	}
 
     usize_t len = nlen + 1 + vlen + 1;
     char* ne = alloc(len);
@@ -746,6 +789,7 @@ __IFN bool assignenv(const char* name, const char* val, bool overwrite) {
     ne[len - 1] = '\0';
 
     __plib_env_vars[__plib_env_count++] = ne;
+	__plib_env_vars[__plib_env_count] = PNULL;
 
     return true;
 }
@@ -811,41 +855,64 @@ __IFN char* u64_to_str(u64 v, char* buf, int base) {
 }
 
 __IFN char* double_to_str(double v, char* buf, int precision) {
-    if (!buf) return 0;
-
+    if (!buf) return NULL;
     if (precision < 0) precision = 6;
 
-    char* p = buf;
+	float64 f64 = (float64){.d=v};
 
-    if (v < 0) {
+	bool neg = f64.bits >> ((sizeof(double)*8)-1);
+	if (isnan(v)) return strcopy(buf, neg ? "-NaN" : "NaN") ? buf : NULL;
+	if (isinf(v)) return strcopy(buf, neg ? "-Inf" : "Inf") ? buf : NULL;
+
+	if (precision > 15) return NULL;
+	if (v >= 9223372036854775808.0 || v <= -9223372036854775808.0) return NULL; // MAX/MIN Threshold
+
+    char* p = buf;
+    if (neg) {
         *p++ = '-';
         v = -v;
     }
 
-    i64 int_part = (i64)v;
+    u64 int_part = (u64)v;
     double frac = v - (double)int_part;
+
+    u64 scale = 1;
+    for (int i = 0; i < precision; i++) scale *= 10;
+
+    double scaled = frac * (double)scale;
+    u64 frac_part = (u64)scaled;
+    double remainder = scaled - (double)frac_part;
+
+	if (remainder > 0.5 || (remainder == 0.5 && (frac_part & 1))) frac_part++;
+    if (frac_part >= scale && precision > 0) {
+        frac_part = 0;
+        int_part++;
+    }
 
     char tmp[32];
     char* t = tmp;
 
     do {
-        *t++ = '0' + (int_part % 10);
+        *t++ = '0' + (int)(int_part % 10);
         int_part /= 10;
     } while (int_part);
+	
+    while (t > tmp) *p++ = *--t;
 
-    while (t > tmp)
-        *p++ = *--t;
+    if (precision > 0) {
+        *p++ = '.';
 
-    *p++ = '.';
-
-    for (int i = 0; i < precision; i++) {
-        frac *= 10.0;
-        int digit = (int)frac;
-        *p++ = '0' + digit;
-        frac -= digit;
+        u64 divisor = scale / 10;
+        for (int i = 0; i < precision; i++) {
+            u64 digit = frac_part / divisor;
+            *p++ = '0' + (char)digit;
+            
+			frac_part %= divisor;
+            if (i + 1 < precision) divisor /= 10;
+        }
     }
 
-    *p = 0;
+    *p = '\0';
     return buf;
 }
 

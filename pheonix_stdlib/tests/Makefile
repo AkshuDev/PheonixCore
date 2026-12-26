@@ -23,7 +23,13 @@ CFLAGS_BASE := -nostdlib -fno-stack-protector -ffreestanding -I$(INC_DIR)
 EXTRA_LDFLAGS ?=
 PSTDLIB_NAME ?= libpstdlib.so
 
-LDFLAGS := -L$(LINK_DIR) -lpstdlib $(EXTRA_LDFLAGS)
+LDFLAGS_BASE := -L$(LINK_DIR) -lpstdlib $(EXTRA_LDFLAGS)
+
+ifeq ($(OS),windows)
+	LDFLAGS := $(LDFLAGS_BASE)
+else
+	LDFLAGS := $(LDFLAGS_BASE) -Wl,-rpath,'$$ORIGIN'
+endif
 
 ifeq ($(BUILD),release)
 	CFLAGS := $(CFLAGS_BASE) -O2 -DNDEBUG

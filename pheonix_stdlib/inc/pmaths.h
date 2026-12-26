@@ -7,11 +7,11 @@
 extern "C" {
 #endif
 
-typedef struct {u16 bits} float16; // Floating Type with precision of 3-4 bits
-typedef float float32; // Floating Type with precision of 7-8 bits (Same as `float`)
-typedef double float64; // Floating Type with precision of 15-17 bits (Same as `double`)
-typedef struct {u64 bits[2]} float128; // Floating Type with precision of 34-36 bits
-typedef struct {u64 bits[4]} float256; // Floating Type with precision of 71-73 bits
+typedef struct {u16 bits;} float16; // Floating Type with precision of 3-4 bits
+typedef union {u32 bits; float f;} float32; // Floating Type with precision of 7-8 bits (Same as `float`)
+typedef union {u64 bits; double d;} float64; // Floating Type with precision of 15-17 bits (Same as `double`)
+typedef struct {u64 bits[2];} float128; // Floating Type with precision of 34-36 bits
+typedef struct {u64 bits[4];} float256; // Floating Type with precision of 71-73 bits
 
 #define FLOAT16_EXP_BITS 5 // The width of exponent field in bits, of `float16`
 #define FLOAT16_FRACTION_BITS 10 // The width of fraction field in bits, of `float16`
@@ -54,29 +54,29 @@ typedef struct {u64 bits[4]} float256; // Floating Type with precision of 71-73 
 #define FLOAT16_INFINITY ((float16){.bits=0b0111110000000000}) // Floating point positive infinity for `float16`
 #define FLOAT16_NEGATIVE_INFINITY ((float16){.bits=0b1111110000000000}) // Floating point negative infinity for `float16`
 
-#define FLOAT32_NAN (__builtin_nanf("")) // Floating point NaN (Not a Number) for `float32` (doesn't raise exceptions)
+#define FLOAT32_NAN ((float32){.f=__builtin_nanf("")}) // Floating point NaN (Not a Number) for `float32` (doesn't raise exceptions)
 #define FLOAT32_QUIET_NAN FLOAT32_NAN // Floating point Quiet NaN (Not a Number) for `float32` (doesn't raise exceptions)
-#define FLOAT32_SIGNALING_NAN (__builtin_nansf("")) // Floating point Signaling NaN (Not a Number) for `float32` (may raise exceptions)
-#define FLOAT32_INFINITY (__builtin_inff()) // Floating point positive infinity for `float32`
-#define FLOAT32_NEGATIVE_INFINITY (-(__builtin_inff())) // Floating point negative infinity for `float32`
+#define FLOAT32_SIGNALING_NAN ((float32){.f=__builtin_nansf("")}) // Floating point Signaling NaN (Not a Number) for `float32` (may raise exceptions)
+#define FLOAT32_INFINITY ((float32){.f=__builtin_inff()}) // Floating point positive infinity for `float32`
+#define FLOAT32_NEGATIVE_INFINITY ((float32){.f=-(__builtin_inff())}) // Floating point negative infinity for `float32`
 
-#define FLOAT_NAN FLOAT32_NAN // Floating point NaN (Not a Number) for float (`float32`) (doesn't raise exceptions)
-#define FLOAT_QUIET_NAN FLOAT32_QUIET_NAN // Floating point Quiet NaN (Not a Number) for float (`float32`) (doesn't raise exceptions)
-#define FLOAT_SIGNALING_NAN FLOAT32_SIGNALING_NAN // Floating point Signaling NaN (Not a Number) for float (`float32`) (may raise exceptions)
-#define FLOAT_INFINITY FLOAT32_INFINITY // Floating point positive infinity for float (`float32`)
-#define FLOAT_NEGATIVE_INFINITY FLOAT32_NEGATIVE_INFINITY // Floating point negative infinity for float (`float32`)
+#define FLOAT_NAN (__builtin_nanf("")) // Floating point NaN (Not a Number) for float (`float32`) (doesn't raise exceptions)
+#define FLOAT_QUIET_NAN FLOAT_NAN // Floating point Quiet NaN (Not a Number) for float (`float32`) (doesn't raise exceptions)
+#define FLOAT_SIGNALING_NAN (__builtin_nansf("")) // Floating point Signaling NaN (Not a Number) for float (`float32`) (may raise exceptions)
+#define FLOAT_INFINITY (__builtin_inff()) // Floating point positive infinity for float (`float32`)
+#define FLOAT_NEGATIVE_INFINITY (-__builtin_inff()) // Floating point negative infinity for float (`float32`)
 
-#define FLOAT64_NAN (__builtin_nan("")) // Floating point NaN (Not a Number) for `float64` (doesn't raise exceptions)
+#define FLOAT64_NAN ((float64){.d=__builtin_nan("")}) // Floating point NaN (Not a Number) for `float64` (doesn't raise exceptions)
 #define FLOAT64_QUIET_NAN FLOAT64_NAN // Floating point Quiet NaN (Not a Number) for `float64` (doesn't raise exceptions)
-#define FLOAT64_SIGNALING_NAN (__builtin_nans("")) // Floating point Signaling NaN (Not a Number) for `float64` (may raise exceptions)
-#define FLOAT64_INFINITY (__builtin_inf()) // Floating point positive infinity for `float64`
-#define FLOAT64_NEGATIVE_INFINITY (-(__builtin_inf())) // Floating point negative infinity for `float64`
+#define FLOAT64_SIGNALING_NAN ((float64){.d=__builtin_nans("")}) // Floating point Signaling NaN (Not a Number) for `float64` (may raise exceptions)
+#define FLOAT64_INFINITY ((float64){.d=__builtin_inf()}) // Floating point positive infinity for `float64`
+#define FLOAT64_NEGATIVE_INFINITY ((float64){.d=-(__builtin_inf())}) // Floating point negative infinity for `float64`
 
-#define DOUBLE_NAN FLOAT64_NAN // Floating point NaN (Not a Number) for double (`float64`) (doesn't raise exceptions)
-#define DOUBLE_QUIET_NAN FLOAT64_QUIET_NAN // Floating point Quiet NaN (Not a Number) for double (`float64`) (doesn't raise exceptions)
-#define DOUBLE_SIGNALING_NAN FLOAT64_SIGNALING_NAN // Floating point Signaling NaN (Not a Number) for double (`float64`) (may raise exceptions)
-#define DOUBLE_INFINITY FLOAT64_INFINITY // Floating point positive infinity for double (`float64`)
-#define DOUBLE_NEGATIVE_INFINITY FLOAT64_NEGATIVE_INFINITY // Floating point negative infinity for double (`float64`)
+#define DOUBLE_NAN (__builtin_nan("")) // Floating point NaN (Not a Number) for double (`float64`) (doesn't raise exceptions)
+#define DOUBLE_QUIET_NAN DOUBLE_NAN // Floating point Quiet NaN (Not a Number) for double (`float64`) (doesn't raise exceptions)
+#define DOUBLE_SIGNALING_NAN (__builtin_nans("")) // Floating point Signaling NaN (Not a Number) for double (`float64`) (may raise exceptions)
+#define DOUBLE_INFINITY (__builtin_inf()) // Floating point positive infinity for double (`float64`)
+#define DOUBLE_NEGATIVE_INFINITY (-__builtin_inf()) // Floating point negative infinity for double (`float64`)
 
 #define FLOAT128_NAN ((float128){.bits={((u64)0b01111111111111111 << 47), 0x0}}) // Floating point NaN (Not a Number) for `float128` (doesn't raise exceptions)
 #define FLOAT128_QUIET_NAN FLOAT128_NAN // Floating point Quiet NaN (Not a Number) for `float128` (doesn't raise exceptions)
@@ -276,6 +276,30 @@ floor64 - Floor (`float64`)
 Returns the greatest number that is less than or equal to `x`
 */
 __IFN float64 floor64(float64 x);
+
+/*
+scalbn - Scale By N (`double`)
+Multiplies `x` by an `n` power of the floating-point radix (2 on almost all modern systems) and returns it
+*/
+__IFN double scalbn(double x, i32 n);
+
+/*
+scalbn64 - Scale By N (`float64`)
+Multiplies `x` by an `n` power of the floating-point radix (2 on almost all modern systems) and returns it
+*/
+__IFN float64 scalbn64(float64 x, i32 n);
+
+/*
+exp - Exponential (`double`)
+Returns the mathematical constant `e` (Euler's number) raised to power `x`
+*/
+__IFN double exp(double x);
+
+/*
+exp64 - Exponential (`float64`)
+Returns the mathematical constant `e` (Euler's number) raised to power `x`
+*/
+__IFN float64 exp64(float64 x);
 
 #ifdef __cplusplus
 }

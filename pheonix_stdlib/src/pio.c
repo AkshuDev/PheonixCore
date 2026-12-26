@@ -1194,11 +1194,43 @@ __IFN int vfprints(PIO_Stream* pio, const char* format, va_list ap) {
                 if (!s) s = "(null)";
 
                 len_s = strlen(s);
-                written += swrite(pio, s, len_s > precision_of_v && width_of_v > 0 ? precision_of_v : len_s);
+				
+				usize_t len = len_s;
+				if (precision_of_v > 0) {
+					len = min(len_s, precision_of_v);
+				} else if (width_of_v > 0 && len < width_of_v) {
+					const char* buf = "                                "; // Buffer of 32 space characters
+					usize_t required = width_of_v - len;
+
+					while (required > 0) {
+						usize_t spaces_to_write = min(required, 32);
+						usize_t spaces_written = swrite(pio, buf, spaces_to_write);
+
+						required -= spaces_written;
+						written += spaces_written;
+					}
+				}
+
+				written += swrite(pio, s, len);
                 break;
             }
             case 'c': {
                 char char_v = (char)va_arg(ap, int);
+
+				usize_t len = 1;
+				if (width_of_v > 0 && len < width_of_v) {
+					const char* buf = "                                "; // Buffer of 32 space characters
+					usize_t required = width_of_v - len;
+
+					while (required > 0) {
+						usize_t spaces_to_write = min(required, 32);
+						usize_t spaces_written = swrite(pio, buf, spaces_to_write);
+
+						required -= spaces_written;
+						written += spaces_written;
+					}
+				}
+
                 written += swrite(pio, &char_v, 1);
                 break;
             }
@@ -1214,18 +1246,43 @@ __IFN int vfprints(PIO_Stream* pio, const char* format, va_list ap) {
                     default: int_v = (i64)((int)va_arg(ap, int)); break;
                 }
                 s = i64_to_str(int_v, buf64, 10);
-                
 				if (!s) s = "(invalid int)";
-                if (signed_prefix != '\0') {
+
+				if (signed_prefix != '\0') {
                     if (signed_prefix_on_positive && int_v >= 0) {
                         written += swrite(pio, &signed_prefix, 1);
                     } else if (!signed_prefix_on_positive && int_v < 0) {
                         written += swrite(pio, &signed_prefix, 1);
                     }
                 }
-                
+
 				len_s = strlen(s);
-                written += swrite(pio, s, len_s > precision_of_v && width_of_v > 0 ? precision_of_v : len_s);
+				usize_t len = len_s;
+				if (precision_of_v > 0 && len < precision_of_v) {
+					const char* buf = "00000000000000000000000000000000"; // Buffer of 32 '0' characters
+					usize_t required = precision_of_v - len;
+
+					while (required > 0) {
+						usize_t zeroes_to_write = min(required, 32);
+						usize_t zeroes_written = swrite(pio, buf, zeroes_to_write);
+
+						required -= zeroes_written;
+						written += zeroes_written;
+					}
+				} else if (width_of_v > 0 && len < width_of_v) {
+					const char* buf = "                                "; // Buffer of 32 space characters
+					usize_t required = width_of_v - len;
+
+					while (required > 0) {
+						usize_t spaces_to_write = min(required, 32);
+						usize_t spaces_written = swrite(pio, buf, spaces_to_write);
+
+						required -= spaces_written;
+						written += spaces_written;
+					}
+				}
+
+                written += swrite(pio, s, len);
                 break;
             }
             case 'u': {
@@ -1238,14 +1295,39 @@ __IFN int vfprints(PIO_Stream* pio, const char* format, va_list ap) {
                     default: uint_v = (u64)((uint)va_arg(ap, uint)); break;
                 }
                 s = u64_to_str(uint_v, buf64, 10);
-                
 				if (!s) s = "(invalid uint)";
-                if (signed_prefix != '\0' && signed_prefix_on_positive) {
+
+				if (signed_prefix != '\0' && signed_prefix_on_positive) {
                     written += swrite(pio, &signed_prefix, 1);
-                }
-                
+				}
+
 				len_s = strlen(s);
-                written += swrite(pio, s, len_s > precision_of_v && width_of_v > 0 ? precision_of_v : len_s);
+				usize_t len = len_s;
+				if (precision_of_v > 0 && len < precision_of_v) {
+					const char* buf = "00000000000000000000000000000000"; // Buffer of 32 '0' characters
+					usize_t required = precision_of_v - len;
+
+					while (required > 0) {
+						usize_t zeroes_to_write = min(required, 32);
+						usize_t zeroes_written = swrite(pio, buf, zeroes_to_write);
+
+						required -= zeroes_written;
+						written += zeroes_written;
+					}
+				} else if (width_of_v > 0 && len < width_of_v) {
+					const char* buf = "                                "; // Buffer of 32 space characters
+					usize_t required = width_of_v - len;
+
+					while (required > 0) {
+						usize_t spaces_to_write = min(required, 32);
+						usize_t spaces_written = swrite(pio, buf, spaces_to_write);
+
+						required -= spaces_written;
+						written += spaces_written;
+					}
+				}
+
+                written += swrite(pio, s, len);
                 break;
             }
             case 'o': {
@@ -1258,14 +1340,39 @@ __IFN int vfprints(PIO_Stream* pio, const char* format, va_list ap) {
                     default: uint_v = (u64)((uint)va_arg(ap, uint)); break;
                 }
                 s = u64_to_str(uint_v, buf64, 8);
-                
 				if (!s) s = "(invalid octal)";
-                if (base_prefix) {
+
+				if (base_prefix) {
                     written += swrite(pio, "0o", 2);
                 }
-                
+
 				len_s = strlen(s);
-                written += swrite(pio, s, len_s > precision_of_v && width_of_v > 0 ? precision_of_v : len_s);
+				usize_t len = len_s;
+				if (precision_of_v > 0 && len < precision_of_v) {
+					const char* buf = "00000000000000000000000000000000"; // Buffer of 32 '0' characters
+					usize_t required = precision_of_v - len;
+
+					while (required > 0) {
+						usize_t zeroes_to_write = min(required, 32);
+						usize_t zeroes_written = swrite(pio, buf, zeroes_to_write);
+
+						required -= zeroes_written;
+						written += zeroes_written;
+					}
+				} else if (width_of_v > 0 && len < width_of_v) {
+					const char* buf = "                                "; // Buffer of 32 space characters
+					usize_t required = width_of_v - len;
+
+					while (required > 0) {
+						usize_t spaces_to_write = min(required, 32);
+						usize_t spaces_written = swrite(pio, buf, spaces_to_write);
+
+						required -= spaces_written;
+						written += spaces_written;
+					}
+				}
+
+                written += swrite(pio, s, len);
                 break;
             }
             case 'x': {
@@ -1278,14 +1385,39 @@ __IFN int vfprints(PIO_Stream* pio, const char* format, va_list ap) {
                     default: uint_v = (u64)((uint)va_arg(ap, uint)); break;
                 }
                 s = u64_to_str(uint_v, buf64, 16);
-                
 				if (!s) s = "(invalid hex)";
-                if (base_prefix) {
+
+				if (base_prefix) {
                     written += swrite(pio, "0x", 2);
                 }
-                
+
 				len_s = strlen(s);
-                written += swrite(pio, s, len_s > precision_of_v && width_of_v > 0 ? precision_of_v : len_s);
+				usize_t len = len_s;
+				if (precision_of_v > 0 && len < precision_of_v) {
+					const char* buf = "00000000000000000000000000000000"; // Buffer of 32 '0' characters
+					usize_t required = precision_of_v - len;
+
+					while (required > 0) {
+						usize_t zeroes_to_write = min(required, 32);
+						usize_t zeroes_written = swrite(pio, buf, zeroes_to_write);
+
+						required -= zeroes_written;
+						written += zeroes_written;
+					}
+				} else if (width_of_v > 0 && len < width_of_v) {
+					const char* buf = "                                "; // Buffer of 32 space characters
+					usize_t required = width_of_v - len;
+
+					while (required > 0) {
+						usize_t spaces_to_write = min(required, 32);
+						usize_t spaces_written = swrite(pio, buf, spaces_to_write);
+
+						required -= spaces_written;
+						written += spaces_written;
+					}
+				}
+
+                written += swrite(pio, s, len);
                 break;
             }
             case 'X': {
@@ -1298,7 +1430,6 @@ __IFN int vfprints(PIO_Stream* pio, const char* format, va_list ap) {
                     default: uint_v = (u64)((uint)va_arg(ap, uint)); break;
                 }
                 s = u64_to_str(uint_v, buf64, 16);
-				
 				if (!s) s = "(invalid hex)";
 				else {
 					for (char* sptr = s; *sptr; sptr++) {
@@ -1308,11 +1439,37 @@ __IFN int vfprints(PIO_Stream* pio, const char* format, va_list ap) {
 					}
 				}
 
-                if (base_prefix) {
+				if (base_prefix) {
                     written += swrite(pio, "0x", 2);
                 }
-                len_s = strlen(s);
-                written += swrite(pio, s, len_s > precision_of_v && width_of_v > 0 ? precision_of_v : len_s);
+
+				len_s = strlen(s);
+				usize_t len = len_s;
+				if (precision_of_v > 0 && len < precision_of_v) {
+					const char* buf = "00000000000000000000000000000000"; // Buffer of 32 '0' characters
+					usize_t required = precision_of_v - len;
+
+					while (required > 0) {
+						usize_t zeroes_to_write = min(required, 32);
+						usize_t zeroes_written = swrite(pio, buf, zeroes_to_write);
+
+						required -= zeroes_written;
+						written += zeroes_written;
+					}
+				} else if (width_of_v > 0 && len < width_of_v) {
+					const char* buf = "                                "; // Buffer of 32 space characters
+					usize_t required = width_of_v - len;
+
+					while (required > 0) {
+						usize_t spaces_to_write = min(required, 32);
+						usize_t spaces_written = swrite(pio, buf, spaces_to_write);
+
+						required -= spaces_written;
+						written += spaces_written;
+					}
+				}
+
+                written += swrite(pio, s, len);
                 break;
             }
             case 'b': {
@@ -1325,30 +1482,80 @@ __IFN int vfprints(PIO_Stream* pio, const char* format, va_list ap) {
                     default: uint_v = (u64)((uint)va_arg(ap, uint)); break;
                 }
                 s = u64_to_str(uint_v, buf64, 2);
-                
 				if (!s) s = "(invalid binary)";
-                if (base_prefix) {
+
+				if (base_prefix) {
                     written += swrite(pio, "0b", 2);
                 }
-                
+            
 				len_s = strlen(s);
-                written += swrite(pio, s, len_s > precision_of_v && width_of_v > 0 ? precision_of_v : len_s);
+				usize_t len = len_s;
+				if (precision_of_v > 0 && len < precision_of_v) {
+					const char* buf = "00000000000000000000000000000000"; // Buffer of 32 '0' characters
+					usize_t required = precision_of_v - len;
+
+					while (required > 0) {
+						usize_t zeroes_to_write = min(required, 32);
+						usize_t zeroes_written = swrite(pio, buf, zeroes_to_write);
+
+						required -= zeroes_written;
+						written += zeroes_written;
+					}
+				} else if (width_of_v > 0 && len < width_of_v) {
+					const char* buf = "                                "; // Buffer of 32 space characters
+					usize_t required = width_of_v - len;
+
+					while (required > 0) {
+						usize_t spaces_to_write = min(required, 32);
+						usize_t spaces_written = swrite(pio, buf, spaces_to_write);
+
+						required -= spaces_written;
+						written += spaces_written;
+					}
+				}
+
+                written += swrite(pio, s, len);
                 break;
             }
             case 'p': {
                 uptr_t uint_v = (uptr_t)va_arg(ap, void*);
 				s = u64_to_str((u64)uint_v, buf64, 16);
                 if (!s) s = "(invalid pointer)";
-                
+
 				written += swrite(pio, "0x", 2);
-                len_s = strlen(s);
-                written += swrite(pio, s, len_s > precision_of_v && width_of_v > 0 ? precision_of_v : len_s);
+
+				len_s = strlen(s);
+				usize_t len = len_s;
+				if (precision_of_v > 0 && len < precision_of_v) {
+					const char* buf = "00000000000000000000000000000000"; // Buffer of 32 '0' characters
+					usize_t required = precision_of_v - len;
+
+					while (required > 0) {
+						usize_t zeroes_to_write = min(required, 32);
+						usize_t zeroes_written = swrite(pio, buf, zeroes_to_write);
+
+						required -= zeroes_written;
+						written += zeroes_written;
+					}
+				} else if (width_of_v > 0 && len < width_of_v) {
+					const char* buf = "                                "; // Buffer of 32 space characters
+					usize_t required = width_of_v - len;
+
+					while (required > 0) {
+						usize_t spaces_to_write = min(required, 32);
+						usize_t spaces_written = swrite(pio, buf, spaces_to_write);
+
+						required -= spaces_written;
+						written += spaces_written;
+					}
+				}
+                
+                written += swrite(pio, s, len);
                 break;
             }
             case 'P': {
                 uptr_t uint_v = (uptr_t)va_arg(ap, void*);
                 s = u64_to_str((u64)uint_v, buf64, 16);
-                
 				if (!s) s = "(invalid pointer)";
                 for (char* sptr = s; *sptr; sptr++) {
                     if (c_is_alpha(*sptr)) {
@@ -1357,8 +1564,34 @@ __IFN int vfprints(PIO_Stream* pio, const char* format, va_list ap) {
                 }
                
 				written += swrite(pio, "0x", 2);
-                len_s = strlen(s);
-                written += swrite(pio, s, len_s > precision_of_v && width_of_v > 0 ? precision_of_v : len_s);
+
+				len_s = strlen(s);
+				usize_t len = len_s;
+				if (precision_of_v > 0 && len < precision_of_v) {
+					const char* buf = "00000000000000000000000000000000"; // Buffer of 32 '0' characters
+					usize_t required = precision_of_v - len;
+
+					while (required > 0) {
+						usize_t zeroes_to_write = min(required, 32);
+						usize_t zeroes_written = swrite(pio, buf, zeroes_to_write);
+
+						required -= zeroes_written;
+						written += zeroes_written;
+					}
+				} else if (width_of_v > 0 && len < width_of_v) {
+					const char* buf = "                                "; // Buffer of 32 space characters
+					usize_t required = width_of_v - len;
+
+					while (required > 0) {
+						usize_t spaces_to_write = min(required, 32);
+						usize_t spaces_written = swrite(pio, buf, spaces_to_write);
+
+						required -= spaces_written;
+						written += spaces_written;
+					}
+				}
+
+                written += swrite(pio, s, len);
                 break;
             }
             case 'f': {
@@ -1367,11 +1600,25 @@ __IFN int vfprints(PIO_Stream* pio, const char* format, va_list ap) {
                     case sizeof(i64): double_v = (double)((double)va_arg(ap, double)); break;
                     default: double_v = (double)((float)va_arg(ap, double)); break;
                 }
-                s = double_to_str(double_v, buf64, precision_of_v <= 16 && precision_of_v > 0 ? precision_of_v : 16);
+                s = double_to_str(double_v, buf64, precision_of_v <= 16 && precision_of_v > 0 ? precision_of_v : 6);
 				if (!s) s = "(invalid float)";
                 
 				len_s = strlen(s);
-                written += swrite(pio, s, len_s > precision_of_v && width_of_v > 0 ? precision_of_v : len_s);
+				usize_t len = len_s;
+				if (width_of_v > 0 && len < width_of_v) {
+					const char* buf = "                                "; // Buffer of 32 space characters
+					usize_t required = width_of_v - len;
+
+					while (required > 0) {
+						usize_t spaces_to_write = min(required, 32);
+						usize_t spaces_written = swrite(pio, buf, spaces_to_write);
+
+						required -= spaces_written;
+						written += spaces_written;
+					}
+				}
+
+                written += swrite(pio, s, len);
                 break;
             }
 

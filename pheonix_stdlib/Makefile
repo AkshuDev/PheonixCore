@@ -24,21 +24,21 @@ LDENDFLAGS :=
 # Architecture Optimised Directory
 ARCH_DIR := $(SRC_DIR)/arch/$(ARCH)
 UNIVERSAL_ARCH_DIR := $(SRC_DIR)/arch/universal
-
-ifneq ($(wildcard $(ARCH_DIR)/.),)
-	ARCH_SRC_DIR := $(ARCH_DIR)
-else
-	ARCH_SRC_DIR := $(UNIVERSAL_ARCH_DIR)
-endif
+ARCH_SPECIFIC_SRCS := $(wildcard $(ARCH_DIR)/*.c)
+UNIVERSAL_ARCH_SRCS := $(wildcard $(UNIVERSAL_ARCH_DIR)/*.c)
 
 # Sources / Objects
 SRCS := $(wildcard $(SRC_DIR)/*.c)
 OBJS := $(patsubst $(SRC_DIR)/%.c,$(BUILD_DIR)/%.o,$(SRCS))
 SRCS_ASM := $(filter-out $(SRC_DIR)/asm/$(ARCH)/$(OS)/psrt.S,$(wildcard $(SRC_DIR)/asm/$(ARCH)/$(OS)/*.S))
 OBJS_ASM := $(patsubst $(SRC_DIR)/asm/$(ARCH)/$(OS)/%.S,$(BUILD_DIR)/asm/$(ARCH)/$(OS)/%.o,$(SRCS_ASM))
-ARCH_SRCS := $(wildcard $(ARCH_SRC_DIR)/*.c)
-ARCH_OBJS := $(patsubst $(ARCH_SRC_DIR)/%.c,$(BUILD_DIR)/arch/$(ARCH)/%.o,$(ARCH_SRCS))
 SRCS_PSRT := $(SRC_DIR)/asm/$(ARCH)/$(OS)/psrt.S
+
+UNIVERSAL_ARCH_NAMES := $(notdir $(UNIVERSAL_ARCH_SRCS))
+ARCH_SRCS := $(foreach src,$(UNIVERSAL_ARCH_SRCS),$(if $(wildcard $(ARCH_DIR)/$(notdir $(src))),$(ARCH_DIR)/$(notdir $(src)),$(src)))
+ARCH_ONLY_SRCS := $(foreach src,$(ARCH_SPECIFIC_SRCS),$(if $(filter $(notdir $(src)),$(UNIVERSAL_ARCH_NAMES)),,$(src)))
+ARCH_SRCS += $(ARCH_ONLY_SRCS)
+ARCH_OBJS := $(addprefix $(BUILD_DIR)/arch/$(ARCH)/,$(notdir $(ARCH_SRCS:.c=.o)))
 
 # Output
 OUT_DIR := $(BIN_DIR)/$(OS)/$(ARCH)
@@ -92,10 +92,13 @@ $(BUILD_DIR)/%.o: $(SRC_DIR)/%.c
 	@$(CC) $(CFLAGS) -c $< -o $@
 	@printf "$(C_GREEN)==> Compiled $@$(C_RESET)\n"
 
-$(BUILD_DIR)/arch/$(ARCH)/%.o: $(ARCH_SRC_DIR)/%.c
-	@printf "$(C_YELLOW)==> Compiling $< -> $@$(C_RESET)\n"
-	@$(CC) $(CFLAGS) -c $< -o $@
-	@printf "$(C_GREEN)==> Compiled $@$(C_RESET)\n"
+define ARCH_COMPILE_RULE
+$(BUILD_DIR)/arch/$(ARCH)/$(notdir $(1:.c=.o)): $(1)
+	@printf "$(C_YELLOW)==> Compiling $$< -> $$@$(C_RESET)\n"
+	@$(CC) $(CFLAGS) -c $$< -o $$@
+	@printf "$(C_GREEN)==> Compiled $$@$(C_RESET)\n"
+endef
+$(foreach src,$(ARCH_SRCS),$(eval $(call ARCH_COMPILE_RULE,$(src))))
 
 $(BUILD_DIR)/asm/$(ARCH)/$(OS)/%.o: $(SRC_DIR)/asm/$(ARCH)/$(OS)/%.S
 	@printf "$(C_YELLOW)==> Assembling $< -> $@$(C_RESET)\n"

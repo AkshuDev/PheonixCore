@@ -287,7 +287,7 @@ __IFN void __plib_deinitialize(void);
 /* Copy Buffer -
 Copy Memory from one place to another with specified size
 */
-__IFN bool copybuf(void* dest, const void* source, usize_t size);
+__IFN bool copybuf(void* restrict dest, const void* restrict source, usize_t size);
 
 /* Fill Buffer -
 Fills Memory of specified size with the specified value

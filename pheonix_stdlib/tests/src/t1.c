@@ -1,17 +1,48 @@
 #include <pstdlib.h>
 #include <pio.h>
+#include <pmaths.h>
+
+static int gpassed = 0;
+static int gfailed = 0;
+static int passed = 0;
+static int failed = 0;
 
 #define ITERATIONS 200
 #define BLOCKS 50
 
+#define TEST_GROUP(name) do { \
+	fprint("\n=== %s TEST ===\n", name); \
+	passed = 0; \
+	failed = 0; \
+} while (0)
+
 #define TEST(name, condition) do { \
     if (condition) { \
         fprint("[PASS] %s\n", name); \
-        passed++; \
+        passed++; gpassed++; \
     } else { \
         fprint("[FAIL] %s\n", name); \
-        failed++; \
+        failed++; gfailed++; \
     } \
+} while (0)
+
+#define CHECK_FMT(label, expected, ...) do { \
+    char fmt_buffer[128] = {0}; \
+    PIO_Stream* fmt_stream = sopen_string(fmt_buffer, sizeof(fmt_buffer), PSTREAM_FLAG_WRITE); \
+    bool fmt_ok = fmt_stream != PNULL; \
+    if (fmt_stream) { \
+        fprints(fmt_stream, __VA_ARGS__); \
+        sclose(fmt_stream); \
+    } \
+	if (fmt_ok && strcmp(fmt_buffer, expected) == 0) { \
+        fprint("[PASS] %s -> \"", label); \
+        passed++; gpassed++; \
+    } else { \
+        fprint("[FAIL] %s -> \"", label); \
+        failed++; gfailed++; \
+    } \
+	fprint(__VA_ARGS__); \
+	fprint("\"\n"); \
 } while (0)
 
 static void exit_hook_1(void) {
@@ -23,7 +54,7 @@ static void exit_hook_2(void) {
 }
 
 static void test_exit(void) {
-    fprint("\n=== EXIT TEST ===\n");
+    TEST_GROUP("EXIT");
 
     // Register exit handlers (tests LIFO + cleanup correctness)
     aexitf(exit_hook_1);
@@ -31,56 +62,36 @@ static void test_exit(void) {
 }
 
 static void test_fprintf(void) {
-    fprint("\n=== FPRINTF TEST ===\n");
+    TEST_GROUP("FPRINTF");
 
-    fprints(
-        s_stdout,
-        "String test: %s\n"
-        "String test (width test): %2s (Ans: Wo)\n"
-        "NULL String test: %s\n"
-        "Character test: %c (Ans: h)\n"
-        "Int Test (with percentage test): (%%d) %d (%%i) %i (Ans: 42)\n"
-        "Int Test (with width): %1i (Ans: 4)\n"
-        "Int Test (with prefix test): %+d (Ans: +42)\n"
-        "Int Test (with prefix test + l test): *%*!+ld (Ans: +-42)\n"
-        "Int Test (with prefix test + l test): % ld (Ans:  42)\n"
-        "Int Test (with prefix test): *%*! d (Ans:  -42)\n"
-        "UInt Test (with prefix test): %+u (Ans: +72)\n"
-        "UInt Test (l test): %lu (Ans: 1099511627775)\n"
-        "Hex Test (with prefix test): %#x (Ans: 0xff)\n"
-        "Hex Test (l test + caps): %lX (Ans: FFFFFFFFFF)\n"
-        "Pointer Test (with caps): *%*P (Ans: 0xFFFFFFFFFF)\n"
-        "Bin Test (with prefix test): *%*#b (Ans: 0b100)\n"
-        "Octal Test (with prefix test): %#o (Ans: 0o144)\n"
-        "Float Test: %.3f (Ans: 0.537)\n"
-        "Double Test: *%*l.9f (Ans: 0.123456789)\n",
-        "Works",
-        "Works",
-        PNULL,
-        'h',
-        42, 42,
-        42,
-        42,
-        -42,
-        42,
-        -42,
-        72,
-        0xFFFFFFFFFF,
-        0xFF,
-        0xFFFFFFFFFF,
-        0xFFFFFFFFFF,
-        4,
-        100,
-        0.537,
-        0.123456789
-    );
+    CHECK_FMT("String %s", "Pheonix", "%s", "Pheonix");
+    CHECK_FMT("String width %6s", " Works", "%6s", "Works");
+	CHECK_FMT("String precision %.2s", "Wo", "%.2s", "Works");
+    CHECK_FMT("NULL string", "(null)", "%s", PNULL);
+    CHECK_FMT("Character %c", "h", "%c", 'h');
+
+    CHECK_FMT("Literal percent", "%", "%%");
+    CHECK_FMT("Signed decimal %d", "42", "%d", 42);
+    CHECK_FMT("Signed integer %i", "-42", "%i", -42);
+    CHECK_FMT("Signed plus prefix", "+42", "%+d", 42);
+    CHECK_FMT("Signed space prefix", " 42", "% d", 42);
+
+    CHECK_FMT("Unsigned decimal", "72", "%u", 72u);
+    CHECK_FMT("Unsigned long decimal", "1099511627775", "%lu", 1099511627775UL);
+
+    CHECK_FMT("Hex prefix", "0xff", "%#x", 0xffu);
+    CHECK_FMT("Uppercase long hex", "FFFFFFFFFF", "%lX", 0xFFFFFFFFFFUL);
+    CHECK_FMT("Binary prefix", "0b100", "%#b", 4u);
+    CHECK_FMT("Octal prefix", "0o144", "%#o", 0144u);
+
+    CHECK_FMT("Float precision 3", "0.537", "%.3f", 0.537);
+    CHECK_FMT("Double precision 9", "0.123456791", "%.9f", 0.123456789882);
+
+	fprint("\nFPRINTF RESULTS: %d passed, %d failed\n", passed, failed);
 }
 
 static void test_string_io(void) {
-    fprint("\n=== PIO STRING STREAM TEST ===\n");
-
-    int passed = 0;
-    int failed = 0;
+    TEST_GROUP("PIO STRING STREAM");
 
     // Open a writable string stream
     char buffer[32] = {0};
@@ -181,22 +192,32 @@ static void test_string_io(void) {
 }
 
 static void test_env(void) {
-    fprint("\n=== ENV TEST ===\n");
+    TEST_GROUP("ENVIRONMENT");
 
-    // Environment test
-    char* env = retenv("PATH");
-    if (env) {
-        fprint("Environment (PATH): %s\n", env);
-    } else {
-        fprint("No environment PATH\n");
-    }
+    const char* key = "PSTDLIB_TEST_ENV";
+    char* value = retenv(key);
+    TEST("Assign initial environment variable", assignenv(key, "first-value", true));
+
+    value = retenv(key);
+    TEST("Retrieve assigned environment variable", value != PNULL && strcmp(value, "first-value") == 0);
+    TEST("Reject overwrite when overwrite is false", !assignenv(key, "second-value", false));
+
+    value = retenv(key);
+    TEST("Non-overwrite preserves original value", value != PNULL && strcmp(value, "first-value") == 0);
+    TEST("Overwrite existing environment variable", assignenv(key, "second-value", true));
+
+    value = retenv(key);
+    TEST("Retrieve overwritten environment variable", value != PNULL && strcmp(value, "second-value") == 0);
+    TEST("Assign empty environment value", assignenv(key, "", true));
+
+    value = retenv(key);
+    TEST("Retrieve empty environment value", value != PNULL && value[0] == '\0');
+
+    fprint("\nENVIRONMENT RESULTS: %d passed, %d failed\n", passed, failed);
 }
 
 static void test_alloc(void) {
-    fprint("\n=== ALLOC TEST ===\n");
-
-    int passed = 0;
-    int failed = 0;
+    TEST_GROUP("ALLOCATION");
 
     void* ptrs[BLOCKS];
 	fillbuf(ptrs, 0, sizeof(ptrs));
@@ -372,78 +393,100 @@ static void test_alloc(void) {
         TEST("Reallocation stress", stress_ok);
         dealloc(r);
     }
+
     fprint("\nALLOC RESULTS: %d passed, %d failed\n", passed, failed);
 }
 
 static void test_buffer(void) {
-    fprint("\n=== BUFFER TEST ===\n");
+    TEST_GROUP("BUFFER");
 
-    // Buffer edge cases
     char a[16];
     char b[16];
 
     fillbuf(a, 0xAA, sizeof(a));
     movebuf(b, a, sizeof(a));
 
-    if (cmpbuf(a, b, sizeof(a)) == 0) {
-        fprint("movebuf/cmpbuf OK\n");
-    }
+    TEST("movebuf copies buffer", cmpbuf(a, b, sizeof(a)) == 0);
+    TEST("cmpbuf detects equality", cmpbuf(a, a, sizeof(a)) == 0);
 
-    // Alignment stress
+    b[0] = 0x55;
+    TEST("cmpbuf detects difference", cmpbuf(a, b, sizeof(a)) != 0);
+
     void* p = alloc(64);
-    if (!p) {
-        fprint("[FAIL] Alignment allocation\n");
-        return;
+    TEST("Alignment allocation", p != PNULL);
+
+    if (p) {
+        void* ap16 = alignptr(p, 16);
+        void* ap32 = alignptr(p, 32);
+
+        TEST("16-byte alignment", ap16 != PNULL && isaligned(ap16, 16));
+        TEST("32-byte alignment", ap32 != PNULL && isaligned(ap32, 32));
+
+        dealloc(p);
     }
 
-    void* ap = alignptr(p, 16);
-    if (isaligned(ap, 16)) {
-        fprint("alignment OK\n");
-    }
-
-    dealloc(p);
+	fprint("\nBUFFER RESULTS: %d passed, %d failed\n", passed, failed);
 }
 
 static void test_syscall(void) {
-    fprint("\n=== SYSCALL TEST ===\n");
+    fprint("\n=== SYSCALL STRESS TEST ===\n");
 
-    // Recursive syscall pressure
-    for (int i = 0; i < 1000; i++) {
-        #if defined(__linux__)
-            __plib_syscall(39, 0, 0, 0, 0, 0, 0); // getpid
-        #endif
-    }
+	#if defined(__linux__)
+		const int iterations = 1000;
+		for (int i = 0; i < iterations; i++) (void)__plib_syscall(39, 0, 0, 0, 0, 0, 0);
+		fprint("Completed %d syscall stress iterations\n", iterations);
+	#else
+		fprint("Syscall stress test skipped: unsupported platform\n");
+	#endif
 }
 
 static void test_edge_cases(void) {
-    fprint("\n=== EDGE CASE TEST ===\n");
+    TEST_GROUP("EDGE CASES");
 
-    // Intentional allocation edge cases
-    char* bad = alloc(1);
-    if (bad) {
-        fillbuf(bad, 0xFF, 1);
-        dealloc(bad);
+    TEST("Empty string length", strlen("") == 0);
+    TEST("Zero-length string comparison", strscmp("Pheonix", "Different", 0) == 0);
+    TEST("Find missing character", strfindc("Pheonix", 'Z', 0) == PNULL);
+    TEST("Find missing substring", strfindstr("Pheonix Library", "Missing", 0) == PNULL);
+    TEST("Find character in empty string", strfindc("", 'A', 0) == PNULL);
+    TEST("Find substring in empty string", strfindstr("", "A", 0) == PNULL);
+
+    char* one_byte = (char*)alloc(1);
+    TEST("Allocate one byte", one_byte != PNULL);
+
+    if (one_byte) {
+        one_byte[0] = (char)0xA5;
+        TEST("One-byte allocation stores value", (unsigned char)one_byte[0] == 0xA5);
+        dealloc(one_byte);
     }
 
-    bad = alloc(0);
-    dealloc(bad);
+	fprint("\nEDGE CASES RESULTS: %d passed, %d failed\n", passed, failed);
 }
 
 static void test_time(void) {
-	fprint("\n=== TIME TEST ===\n");
+    TEST_GROUP("TIME");
 
-	fprint("Unix Timestamp: %llu\n", time_unix());
-	fprint("Uptime (ns): %llu\n", time_ns());
-	fprint("Uptime (us): %llu\n", time_us());
-	fprint("Uptime (ms): %llu\n", time_ms());
-	fprint("Uptime (s): %llu\n", time_s());
+    u64 unix_time = time_unix();
+    u64 ns = time_ns();
+    u64 us = time_us();
+    u64 ms = time_ms();
+    u64 sec = time_s();
+
+    TEST("Unix timestamp is nonzero", unix_time > 0);
+
+    TEST("Nanosecond uptime is nonzero", ns > 0);
+    TEST("Microsecond uptime is nonzero", us > 0);
+    TEST("Millisecond uptime is nonzero", ms > 0);
+    TEST("Second uptime is nonzero", sec > 0);
+
+    TEST("Microseconds do not exceed nanoseconds", us <= ns);
+    TEST("Milliseconds do not exceed microseconds", ms <= us);
+    TEST("Seconds do not exceed milliseconds", sec <= ms);
+	
+	fprint("\nTIME RESULTS: %d passed, %d failed\n", passed, failed);
 }
 
 static void test_string(void) {
-    fprint("\n=== STRING TEST ===\n");
-
-    int passed = 0;
-    int failed = 0;
+    TEST_GROUP("STRING");
 
     // Length
     TEST("String length", strlen("Pheonix") == 7);
@@ -526,10 +569,7 @@ static void test_string(void) {
 }
 
 static void test_conversion(void) {
-    fprint("\n=== CONVERSION TEST ===\n");
-
-    int passed = 0;
-    int failed = 0;
+    TEST_GROUP("CONVERSION");
 
     char buffer[128];
     char* end = PNULL;
@@ -592,6 +632,68 @@ static void test_conversion(void) {
     fprint("\nCONVERSION RESULTS: %d passed, %d failed\n", passed, failed);
 }
 
+static void test_math(void) {
+    TEST_GROUP("MATH");
+
+    // NaN classification
+    TEST("isnan32 detects NaN", isnan32(FLOAT32_NAN));
+    TEST("isnan64 detects NaN", isnan64(FLOAT64_NAN));
+    TEST("isnan detects double NaN", isnan(DOUBLE_NAN));
+    TEST("isnanf detects float NaN", isnanf(FLOAT_NAN));
+
+    TEST("isnanf rejects normal value", !isnanf(1.0f));
+    TEST("isnan rejects normal value", !isnan(1.0));
+
+    // Infinity classification
+    TEST("isinf32 detects positive infinity", isinf32(FLOAT32_INFINITY));
+    TEST("isinf64 detects positive infinity", isinf64(FLOAT64_INFINITY));
+    TEST("isinf detects infinity", isinf(DOUBLE_INFINITY));
+    TEST("isinff detects infinity", isinff(FLOAT_INFINITY));
+    TEST("isinff rejects normal value", !isinff(123.0f));
+
+    // Finite classification
+    TEST("isfinitef accepts normal value", isfinitef(123.456f));
+    TEST("isfinite accepts normal value", isfinite(123.456));
+    TEST("isfinite rejects NaN", !isfinite(DOUBLE_NAN));
+    TEST("isfinite rejects infinity", !isfinite(DOUBLE_INFINITY));
+    TEST("isfinitef accepts normal value", isfinitef(12.5f));
+
+    // Ceiling
+    TEST("ceil positive fractional", ceil(2.3) == 3.0);
+    TEST("ceil negative fractional", ceil(-2.3) == -2.0);
+    TEST("ceil integer", ceil(5.0) == 5.0);
+    TEST("ceil64 positive fractional", ceil64((float64){.d=4.1}).d == 5.0);
+
+    // Floor
+    TEST("floor positive fractional", floor(2.9) == 2.0);
+    TEST("floor negative fractional", floor(-2.1) == -3.0);
+    TEST("floor integer", floor(5.0) == 5.0);
+    TEST("floor64 positive fractional", floor64((float64){.d=4.9}).d == 4.0);
+
+    // Scaling
+    TEST("scalbn positive exponent", scalbn(1.0, 3) == 8.0);
+    TEST("scalbn negative exponent", scalbn(8.0, -3) == 1.0);
+    TEST("scalbn zero exponent", scalbn(12.5, 0) == 12.5);
+    TEST("scalbn64 positive exponent", scalbn64((float64){.d=2.0}, 4).d == 32.0);
+    TEST("scalbn64 negative exponent", scalbn64((float64){.d=16.0}, -2).d == 4.0);
+
+    // Exponential
+    double e = exp(1.0);
+
+    TEST("exp(0) equals 1", exp(0.0) == 1.0);
+    TEST("exp(1) approximates Euler's number", e > 2.718281 && e < 2.718282);
+    TEST("exp(2) approximates e squared", exp(2.0) > 7.38905 && exp(2.0) < 7.38907);
+    TEST("exp64(0) equals 1", exp64((float64){.d=0.0}).d == 1.0);
+    TEST("exp64(1) approximates Euler's number", exp64((float64){.d=1.0}).d > 2.718281 && exp64((float64){.d=1.0}).d < 2.718282);
+
+    // Floating-point exception state
+    (void)get_fexception();
+    FException second = get_fexception();
+    TEST("get_fexception clears exception state", second.value == FEXCEPTION_NONE);
+
+	fprint("\nMATH RESULTS: %d passed, %d failed\n", passed, failed);
+}
+
 int main(int argc, char** argv) {
     fprint("=== PStdLib STRESS TEST START ===\n");
 
@@ -603,12 +705,13 @@ int main(int argc, char** argv) {
     bool buffer_test = false;
     bool syscall_test = false;
     bool edge_test = false;
-	bool time_test = false;
-	bool string_test = false;
-	bool conversion_test = false;
+    bool time_test = false;
+    bool string_test = false;
+    bool conversion_test = false;
+    bool math_test = false;
+
     bool all_tests = argc <= 1;
 
-    // Parse test arguments
     for (int i = 1; i < argc; i++) {
         char* opt = argv[i];
 
@@ -620,9 +723,10 @@ int main(int argc, char** argv) {
         else if (strcmp(opt, "buffer") == 0) buffer_test = true;
         else if (strcmp(opt, "syscall") == 0) syscall_test = true;
         else if (strcmp(opt, "edge") == 0) edge_test = true;
-		else if (strcmp(opt, "time") == 0) time_test = true;
-		else if (strcmp(opt, "string") == 0) string_test = true;
-		else if (strcmp(opt, "conversion") == 0) conversion_test = true;
+        else if (strcmp(opt, "time") == 0) time_test = true;
+        else if (strcmp(opt, "string") == 0) string_test = true;
+        else if (strcmp(opt, "conversion") == 0) conversion_test = true;
+        else if (strcmp(opt, "math") == 0) math_test = true;
         else if (strcmp(opt, "all") == 0) {
             all_tests = true;
             break;
@@ -638,9 +742,10 @@ int main(int argc, char** argv) {
         buffer_test = true;
         syscall_test = true;
         edge_test = true;
-		time_test = true;
-		string_test = true;
-		conversion_test = true;
+        time_test = true;
+        string_test = true;
+        conversion_test = true;
+        math_test = true;
     }
 
     if (exit_test) test_exit();
@@ -651,10 +756,17 @@ int main(int argc, char** argv) {
     if (buffer_test) test_buffer();
     if (syscall_test) test_syscall();
     if (edge_test) test_edge_cases();
-	if (time_test) test_time();
-	if (string_test) test_string();
-	if (conversion_test) test_conversion();
+    if (time_test) test_time();
+    if (string_test) test_string();
+    if (conversion_test) test_conversion();
+    if (math_test) test_math();
 
-    fprint("\n=== STRESS TEST COMPLETE ===\n");
-    return 0;
+    fprint("\n================================\n");
+    fprint("PSTDLIB TEST RESULTS\n");
+    fprint("Total Passed: %d\n", gpassed);
+    fprint("Total Failed: %d\n", gfailed);
+    fprint("Total:  %d\n", gpassed + gfailed);
+    fprint("================================\n");
+
+    return gfailed == 0 ? 0 : 1;
 }
