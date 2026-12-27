@@ -890,6 +890,22 @@ static void test_math(void) {
     TEST("sqrt64(2) approximates", sqrt64((float64){.d=2.0}).d > 1.41421356237309 && sqrt64((float64){.d=2.0}).d < 1.41421356237310);
     TEST("sqrt64(-1) returns NaN", isnan64(sqrt64((float64){.d=-1.0})));
 
+	// Absolute value
+	TEST("fabs(0) equals 0", fabs(0.0) == 0.0);
+	TEST("fabs(-0) equals positive zero", (1.0 / fabs(-0.0)) == DOUBLE_INFINITY);
+	TEST("fabs(1) equals 1", fabs(1.0) == 1.0);
+	TEST("fabs(-1) equals 1", fabs(-1.0) == 1.0);
+	TEST("fabs(42.5) equals 42.5", fabs(42.5) == 42.5);
+	TEST("fabs(-42.5) equals 42.5", fabs(-42.5) == 42.5);
+	TEST("fabs(+Inf) equals +Inf", fabs(DOUBLE_INFINITY) == DOUBLE_INFINITY);
+	TEST("fabs(-Inf) equals +Inf", fabs(DOUBLE_NEGATIVE_INFINITY) == DOUBLE_INFINITY);
+	TEST("fabs(NaN) returns NaN", isnan(fabs(DOUBLE_NAN)));
+	TEST("fabs64(-0) equals positive zero", (1.0 / fabs64((float64){.d=-0.0}).d) == DOUBLE_INFINITY);
+	TEST("fabs64(-1) equals 1", fabs64((float64){.d=-1.0}).d == 1.0);
+	TEST("fabs64(-42.5) equals 42.5", fabs64((float64){.d=-42.5}).d == 42.5);
+	TEST("fabs64(-Inf) equals +Inf", fabs64((float64){.d=DOUBLE_NEGATIVE_INFINITY}).d == DOUBLE_INFINITY);
+	TEST("fabs64(NaN) returns NaN", isnan64(fabs64((float64){.d=DOUBLE_NAN})));
+
     // Floating-point exception state
     (void)get_fexception();
     FException second = get_fexception();

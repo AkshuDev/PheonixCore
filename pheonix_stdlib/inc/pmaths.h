@@ -464,6 +464,18 @@ Returns the non-negative square root of `x`
 */
 __IFN float64 sqrt64(float64 x);
 
+/*
+fabs - Floating Point Absolute (`double`)
+Returns the absolute floating point value of `x` (only converts negative to positive)
+*/
+__IFN double fabs(double x);
+
+/*
+fabs64 - Floating Point Absolute (`float64`)
+Returns the absolute floating point value of `x` (only converts negative to positive)
+*/
+__IFN float64 fabs64(float64 x);
+
 #ifdef __cplusplus
 }
 #endif

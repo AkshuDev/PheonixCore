@@ -937,3 +937,10 @@ __IFN float64 sqrt64(float64 x) {
     return (float64){.d=g};
 }
 __IFN double sqrt(double x) {return (sqrt64((float64){.d=x})).d;}
+
+__IFN float64 fabs64(float64 x) {
+	x.bits &= ~SIGN_MASK64;
+    return x;
+}
+__IFN double fabs(double x) {return (fabs64((float64){.d=x})).d;}
+
