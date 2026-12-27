@@ -797,6 +797,99 @@ static void test_math(void) {
     TEST("cosec64(PI/2) equals 1", cosec64((float64){.d=PI_OVER_2}).d == 1.0);
     TEST("cosec64(PI/6) approximates 2", cosec64((float64){.d=PI_OVER_6}).d > 1.999999 && cosec64((float64){.d=PI_OVER_6}).d < 2.000001);
 
+    // Arc tangent
+    TEST("atan(0) equals 0", atan(0.0) == 0.0);
+    TEST("atan(1) approximates PI/4", atan(1.0) > 0.785397 && atan(1.0) < 0.785399);
+    TEST("atan(-1) approximates -PI/4", atan(-1.0) > -0.785399 && atan(-1.0) < -0.785397);
+    TEST("atan(0.5) approximates", atan(0.5) > 0.463647 && atan(0.5) < 0.463649);
+    TEST("atan(2) approximates", atan(2.0) > 1.107147 && atan(2.0) < 1.107149);
+    TEST("atan(+Inf) approximates PI/2", atan(DOUBLE_INFINITY) > 1.570795 && atan(DOUBLE_INFINITY) < 1.570797);
+    TEST("atan(-Inf) approximates -PI/2", atan(DOUBLE_NEGATIVE_INFINITY) > -1.570797 && atan(DOUBLE_NEGATIVE_INFINITY) < -1.570795);
+    TEST("atan(NaN) returns NaN", isnan(atan(DOUBLE_NAN)));
+    TEST("atan64(1) approximates PI/4", atan64((float64){.d=1.0}).d > 0.785397 && atan64((float64){.d=1.0}).d < 0.785399);
+    TEST("atan64(2) approximates", atan64((float64){.d=2.0}).d > 1.107147 && atan64((float64){.d=2.0}).d < 1.107149);
+
+    // Two-argument arc tangent
+    TEST("atan2(1, 1) approximates PI/4", atan2(1.0, 1.0) > 0.785397 && atan2(1.0, 1.0) < 0.785399);
+    TEST("atan2(1, -1) approximates 3PI/4", atan2(1.0, -1.0) > 2.356193 && atan2(1.0, -1.0) < 2.356195);
+    TEST("atan2(-1, -1) approximates -3PI/4", atan2(-1.0, -1.0) > -2.356195 && atan2(-1.0, -1.0) < -2.356193);
+    TEST("atan2(-1, 1) approximates -PI/4", atan2(-1.0, 1.0) > -0.785399 && atan2(-1.0, 1.0) < -0.785397);
+    TEST("atan2(1, 0) approximates PI/2", atan2(1.0, 0.0) > 1.570795 && atan2(1.0, 0.0) < 1.570797);
+    TEST("atan2(-1, 0) approximates -PI/2", atan2(-1.0, 0.0) > -1.570797 && atan2(-1.0, 0.0) < -1.570795);
+    TEST("atan2(0, -1) approximates PI", atan2(0.0, -1.0) > 3.141592 && atan2(0.0, -1.0) < 3.141593);
+    TEST("atan2(-0, -1) approximates -PI", atan2(-0.0, -1.0) < -3.141592 && atan2(-0.0, -1.0) > -3.141593);
+    TEST("atan2(0, 1) equals 0", atan2(0.0, 1.0) == 0.0);
+    TEST("atan2(1, +Inf) equals 0", atan2(1.0, DOUBLE_INFINITY) == 0.0);
+    TEST("atan2(1, -Inf) approximates PI", atan2(1.0, DOUBLE_NEGATIVE_INFINITY) > 3.141592 && atan2(1.0, DOUBLE_NEGATIVE_INFINITY) < 3.141593);
+    TEST("atan2(+Inf, +Inf) approximates PI/4", atan2(DOUBLE_INFINITY, DOUBLE_INFINITY) > 0.785397 && atan2(DOUBLE_INFINITY, DOUBLE_INFINITY) < 0.785399);
+    TEST("atan2(NaN, 1) returns NaN", isnan(atan2(DOUBLE_NAN, 1.0)));
+    TEST("atan2(1, NaN) returns NaN", isnan(atan2(1.0, DOUBLE_NAN)));
+    TEST("atan2_64(1, 1) approximates PI/4", atan2_64((float64){.d=1.0}, (float64){.d=1.0}).d > 0.785397 && atan2_64((float64){.d=1.0}, (float64){.d=1.0}).d < 0.785399);
+
+	// ldexp
+	TEST("ldexp(1, 0) equals 1", ldexp(1.0, 0) == 1.0);
+	TEST("ldexp(1, 1) equals 2", ldexp(1.0, 1) == 2.0);
+	TEST("ldexp(1, 10) equals 1024", ldexp(1.0, 10) == 1024.0);
+	TEST("ldexp(1, -1) equals 0.5", ldexp(1.0, -1) == 0.5);
+	TEST("ldexp(1.5, 2) equals 6", ldexp(1.5, 2) == 6.0);
+	TEST("ldexp(1.5, -2) equals 0.375", ldexp(1.5, -2) == 0.375);
+	TEST("ldexp(-1, 1) equals -2", ldexp(-1.0, 1) == -2.0);
+	TEST("ldexp(-1.5, 2) equals -6", ldexp(-1.5, 2) == -6.0);
+	TEST("ldexp(-1.5, -2) equals -0.375", ldexp(-1.5, -2) == -0.375);
+	TEST("ldexp(0, 100) preserves zero", ldexp(0.0, 100) == 0.0);
+	TEST("ldexp(-0, 100) preserves negative zero", (1.0 / ldexp(-0.0, 100)) == DOUBLE_NEGATIVE_INFINITY);
+	TEST("ldexp(1, -1022) equals minimum normal", ldexp(1.0, -1022) == 0x1P-1022);
+	TEST("ldexp(1, -1023) equals subnormal", ldexp(1.0, -1023) == 0x1P-1023);
+	TEST("ldexp(1, -1074) equals minimum subnormal", ldexp(1.0, -1074) == 0x1P-1074);
+	TEST("ldexp(1, -1075) rounds to zero", ldexp(1.0, -1075) == 0.0);
+	TEST("ldexp(minimum subnormal, 1) equals 2 * minimum subnormal", ldexp(0x1P-1074, 1) == 0x1P-1073);
+	TEST("ldexp(minimum subnormal, 52) equals minimum normal", ldexp(0x1P-1074, 52) == 0x1P-1022);
+	TEST("ldexp(1, 1024) overflows to infinity", ldexp(1.0, 1024) == DOUBLE_INFINITY);
+	TEST("ldexp(-1, 1024) overflows to negative infinity", ldexp(-1.0, 1024) == DOUBLE_NEGATIVE_INFINITY);
+	TEST("ldexp(1, -2000) underflows to zero", ldexp(1.0, -2000) == 0.0);
+	TEST("ldexp(-1, -2000) underflows to negative zero", (1.0 / ldexp(-1.0, -2000)) == DOUBLE_NEGATIVE_INFINITY);
+	TEST("ldexp(+Inf, 10) equals +Inf", ldexp(DOUBLE_INFINITY, 10) == DOUBLE_INFINITY);
+	TEST("ldexp(-Inf, -10) equals -Inf", ldexp(DOUBLE_NEGATIVE_INFINITY, -10) == DOUBLE_NEGATIVE_INFINITY);
+	TEST("ldexp(NaN, 10) returns NaN", isnan(ldexp(DOUBLE_NAN, 10)));
+	TEST("ldexp64(1.5, 2) equals 6", ldexp64((float64){.d=1.5}, 2).d == 6.0);
+	TEST("ldexp64(-1.5, -2) equals -0.375", ldexp64((float64){.d=-1.5}, -2).d == -0.375);
+	TEST("ldexp64(1, -1074) equals minimum subnormal", ldexp64((float64){.d=1.0}, -1074).d == 0x1P-1074);
+	TEST("ldexp64(1, 1024) overflows to infinity", ldexp64((float64){.d=1.0}, 1024).d == DOUBLE_INFINITY);
+	TEST("ldexp64(NaN, 10) returns NaN", isnan64(ldexp64((float64){.d=DOUBLE_NAN}, 10)));
+
+    // Rounding
+    TEST("round(0.3) equals 0", round(0.3) == 0.0);
+    TEST("round(0.5) equals 1", round(0.5) == 1.0);
+    TEST("round(1.5) equals 2", round(1.5) == 2.0);
+    TEST("round(2.5) equals 3", round(2.5) == 3.0);
+    TEST("round(-0.3) equals negative zero", (1.0 / round(-0.3)) == DOUBLE_NEGATIVE_INFINITY);
+    TEST("round(-0.5) equals -1", round(-0.5) == -1.0);
+    TEST("round(-1.5) equals -2", round(-1.5) == -2.0);
+    TEST("round(-2.5) equals -3", round(-2.5) == -3.0);
+    TEST("round(2.0) equals 2", round(2.0) == 2.0);
+    TEST("round(+Inf) equals +Inf", round(DOUBLE_INFINITY) == DOUBLE_INFINITY);
+    TEST("round(NaN) returns NaN", isnan(round(DOUBLE_NAN)));
+    TEST("round64(2.5) equals 3", round64((float64){.d=2.5}).d == 3.0);
+    TEST("round64(-2.5) equals -3", round64((float64){.d=-2.5}).d == -3.0);
+    TEST("round64(0.5) equals 1", round64((float64){.d=0.5}).d == 1.0);
+    TEST("round64(-0.5) equals -1", round64((float64){.d=-0.5}).d == -1.0);
+
+    // Square root
+    TEST("sqrt(0) equals 0", sqrt(0.0) == 0.0);
+    TEST("sqrt(-0) preserves negative zero", (1.0 / sqrt(-0.0)) == DOUBLE_NEGATIVE_INFINITY);
+    TEST("sqrt(1) equals 1", sqrt(1.0) == 1.0);
+    TEST("sqrt(4) approximates 2", sqrt(4.0) > 1.999999999 && sqrt(4.0) < 2.000000001);
+    TEST("sqrt(9) approximates 3", sqrt(9.0) > 2.999999999 && sqrt(9.0) < 3.000000001);
+    TEST("sqrt(2) approximates", sqrt(2.0) > 1.41421356237309 && sqrt(2.0) < 1.41421356237310);
+    TEST("sqrt(0.25) approximates 0.5", sqrt(0.25) > 0.499999999 && sqrt(0.25) < 0.500000001);
+    TEST("sqrt(+Inf) equals +Inf", sqrt(DOUBLE_INFINITY) == DOUBLE_INFINITY);
+    TEST("sqrt(-1) returns NaN", isnan(sqrt(-1.0)));
+    TEST("sqrt(-Inf) returns NaN", isnan(sqrt(DOUBLE_NEGATIVE_INFINITY)));
+    TEST("sqrt(NaN) returns NaN", isnan(sqrt(DOUBLE_NAN)));
+    TEST("sqrt64(4) approximates 2", sqrt64((float64){.d=4.0}).d > 1.999999999 && sqrt64((float64){.d=4.0}).d < 2.000000001);
+    TEST("sqrt64(2) approximates", sqrt64((float64){.d=2.0}).d > 1.41421356237309 && sqrt64((float64){.d=2.0}).d < 1.41421356237310);
+    TEST("sqrt64(-1) returns NaN", isnan64(sqrt64((float64){.d=-1.0})));
+
     // Floating-point exception state
     (void)get_fexception();
     FException second = get_fexception();

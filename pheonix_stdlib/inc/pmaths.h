@@ -322,15 +322,15 @@ __IFN float64 log64(float64 x);
 
 /*
 pow - Power (`double`)
-Returns `x` raised to `y` (`x^y`)
+Returns `x` raised to `e` (`x^e`)
 */
-__IFN double pow(double x, double y);
+__IFN double pow(double x, double e);
 
 /*
 pow64 - Power (`float64`)
-Returns `x` raised to `y` (`x^y`)
+Returns `x` raised to `e` (`x^e`)
 */
-__IFN float64 pow64(float64 x, float64 y);
+__IFN float64 pow64(float64 x, float64 e);
 
 /*
 sin - Sine (`double`)
@@ -403,6 +403,66 @@ cosec64 - Cosecant (`float64`)
 Returns the cosecant of `x` (in radians)
 */
 __IFN float64 cosec64(float64 x);
+
+/*
+atan - Arc Tangent (`double`)
+Returns the principal value of the arc tangent of `x`, in radians
+*/
+__IFN double atan(double x);
+
+/*
+atan64 - Arc Tangent (`float64`)
+Returns the principal value of the arc tangent of `x`, in radians
+*/
+__IFN float64 atan64(float64 x);
+
+/*
+atan2 - Two-Argument Arc Tangent (`double`)
+Returns the angle in radians between the positive x-axis and the point (x, y)
+*/
+__IFN double atan2(double y, double x);
+
+/*
+atan2_64 - Two-Argument Arc Tangent (`float64`)
+Returns the angle in radians between the positive x-axis and the point (x, y)
+*/
+__IFN float64 atan2_64(float64 y, float64 x);
+
+/*
+ldexp - Load Exponent (`double`)
+Multiplies `x` by `e` power of 2 (`x*(2^e)`) and returns it
+*/
+__IFN double ldexp(double x, i32 e);
+
+/*
+ldexp64 - Load Exponent (`float64`)
+Multiplies `x` by `e` power of 2 (`x*(2^e)`) and returns it
+*/
+__IFN float64 ldexp64(float64 x, i32 e);
+
+/*
+round - Round (`double`)
+Rounds `x` to the nearest integer value, with halfway cases rounded away from zero
+*/
+__IFN double round(double x);
+
+/*
+round64 - Round (`float64`)
+Rounds `x` to the nearest integer value, with halfway cases rounded away from zero
+*/
+__IFN float64 round64(float64 x);
+
+/*
+sqrt - Square Root (`double`)
+Returns the non-negative square root of `x`
+*/
+__IFN double sqrt(double x);
+
+/*
+sqrt64 - Square Root (`float64`)
+Returns the non-negative square root of `x`
+*/
+__IFN float64 sqrt64(float64 x);
 
 #ifdef __cplusplus
 }
