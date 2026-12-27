@@ -2,6 +2,11 @@
 #include <pio.h>
 #include <pmaths.h>
 
+static const double PI_OVER_6 = 0.52359877559829887308;
+static const double PI_OVER_4 = 0.78539816339744830962;
+static const double PI_OVER_3 = 1.04719755119659774615;
+static const double PI_OVER_2 = 1.57079632679489661923;
+
 static int gpassed = 0;
 static int gfailed = 0;
 static int passed = 0;
@@ -685,6 +690,112 @@ static void test_math(void) {
     TEST("exp(2) approximates e squared", exp(2.0) > 7.38905 && exp(2.0) < 7.38907);
     TEST("exp64(0) equals 1", exp64((float64){.d=0.0}).d == 1.0);
     TEST("exp64(1) approximates Euler's number", exp64((float64){.d=1.0}).d > 2.718281 && exp64((float64){.d=1.0}).d < 2.718282);
+
+	// Power
+	TEST("pow(2, 0) equals 1", pow(2.0, 0.0) == 1.0);
+    TEST("pow(2, 1) equals 2", pow(2.0, 1.0) == 2.0);
+    TEST("pow(2, 3) equals 8", pow(2.0, 3.0) == 8.0);
+    TEST("pow(5, 2) equals 25", pow(5.0, 2.0) == 25.0);
+    TEST("pow(2, -3) equals 0.125", pow(2.0, -3.0) == 0.125);
+    TEST("pow(9, 0.5) approximates 3", pow(9.0, 0.5) > 2.999999 && pow(9.0, 0.5) < 3.000001);
+    TEST("pow(8, 1/3) approximates 2", pow(8.0, 1.0 / 3.0) > 1.999999 && pow(8.0, 1.0 / 3.0) < 2.000001);
+    TEST("pow(-2, 2) equals 4", pow(-2.0, 2.0) == 4.0);
+    TEST("pow(-2, 3) equals -8", pow(-2.0, 3.0) == -8.0);
+    TEST("pow(-2, 4) equals 16", pow(-2.0, 4.0) == 16.0);
+    TEST("pow(-2, -3) equals -0.125", pow(-2.0, -3.0) == -0.125);
+    TEST("pow(-2, 0.5) returns NaN", isnan(pow(-2.0, 0.5)));
+    TEST("pow(+0, 2) equals +0", pow(0.0, 2.0) == 0.0);
+    TEST("pow(+0, 0) equals 1", pow(0.0, 0.0) == 1.0);
+    TEST("pow(+0, -2) equals +Inf", pow(0.0, -2.0) == DOUBLE_INFINITY);
+    TEST("pow(-0, 3) equals -0", (1.0 / pow(-0.0, 3.0)) == DOUBLE_NEGATIVE_INFINITY);
+    TEST("pow(-0, 2) equals +0", (1.0 / pow(-0.0, 2.0)) == DOUBLE_INFINITY);
+    TEST("pow(-0, -3) equals -Inf", pow(-0.0, -3.0) == DOUBLE_NEGATIVE_INFINITY);
+    TEST("pow(+Inf, 2) equals +Inf", pow(DOUBLE_INFINITY, 2.0) == DOUBLE_INFINITY);
+    TEST("pow(-Inf, 3) equals -Inf", pow(DOUBLE_NEGATIVE_INFINITY, 3.0) == DOUBLE_NEGATIVE_INFINITY);
+    TEST("pow(-Inf, 2) equals +Inf", pow(DOUBLE_NEGATIVE_INFINITY, 2.0) == DOUBLE_INFINITY);
+    TEST("pow(+Inf, -2) equals +0", pow(DOUBLE_INFINITY, -2.0) == 0.0);
+    TEST("pow(2, +Inf) equals +Inf", pow(2.0, DOUBLE_INFINITY) == DOUBLE_INFINITY);
+    TEST("pow(0.5, +Inf) equals +0", pow(0.5, DOUBLE_INFINITY) == 0.0);
+    TEST("pow(2, -Inf) equals +0", pow(2.0, DOUBLE_NEGATIVE_INFINITY) == 0.0);
+    TEST("pow(0.5, -Inf) equals +Inf", pow(0.5, DOUBLE_NEGATIVE_INFINITY) == DOUBLE_INFINITY);
+    TEST("pow(1, NaN) equals 1", pow(1.0, DOUBLE_NAN) == 1.0);
+    TEST("pow(-1, +Inf) equals 1", pow(-1.0, DOUBLE_INFINITY) == 1.0);
+    TEST("pow(NaN, 0) equals 1", pow(DOUBLE_NAN, 0.0) == 1.0);
+    TEST("pow(NaN, 2) returns NaN", isnan(pow(DOUBLE_NAN, 2.0)));
+    TEST("pow64(2, 3) equals 8", pow64((float64){.d=2.0}, (float64){.d=3.0}).d == 8.0);
+	TEST("pow64(-2, 3) equals -8", pow64((float64){.d=-2.0}, (float64){.d=3.0}).d == -8.0);
+    TEST("pow64(4, 0.5) approximates 2", pow64((float64){.d=4.0}, (float64){.d=0.5}).d > 1.999999 && pow64((float64){.d=4.0}, (float64){.d=0.5}).d < 2.000001);
+
+	// Logarithms
+    TEST("log(1) equals 0", log(1.0) == 0.0);
+    TEST("log(e) approximates 1", log(2.718281828459045) > 0.999999 && log(2.718281828459045) < 1.000001);
+    TEST("log(2) approximates ln(2)", log(2.0) > 0.693146 && log(2.0) < 0.693148);
+    TEST("log(10) approximates ln(10)", log(10.0) > 2.302584 && log(10.0) < 2.302586);
+    TEST("log(0.5) approximates -ln(2)", log(0.5) > -0.693148 && log(0.5) < -0.693146);
+    TEST("log(0.25) approximates -ln(4)", log(0.25) > -1.386295 && log(0.25) < -1.386293);
+    TEST("log(+Inf) equals +Inf", log(DOUBLE_INFINITY) == DOUBLE_INFINITY);
+    TEST("log(+0) equals -Inf", log(0.0) == DOUBLE_NEGATIVE_INFINITY);
+    TEST("log(-0) equals -Inf", log(-0.0) == DOUBLE_NEGATIVE_INFINITY);
+    TEST("log(-1) returns NaN", isnan(log(-1.0)));
+    TEST("log(-Inf) returns NaN", isnan(log(DOUBLE_NEGATIVE_INFINITY)));
+    TEST("log(NaN) returns NaN", isnan(log(DOUBLE_NAN)));
+    TEST("log64(1) equals 0", log64((float64){.d=1.0}).d == 0.0);
+    TEST("log64(2) approximates ln(2)", log64((float64){.d=2.0}).d > 0.693146 && log64((float64){.d=2.0}).d < 0.693148);
+    TEST("log64(10) approximates ln(10)", log64((float64){.d=10.0}).d > 2.302584 && log64((float64){.d=10.0}).d < 2.302586);
+    TEST("log64(+Inf) equals +Inf", log64(FLOAT64_INFINITY).bits == FLOAT64_INFINITY.bits);
+    TEST("log64(0) equals -Inf", log64((float64){.d=0.0}).bits == FLOAT64_NEGATIVE_INFINITY.bits);
+    TEST("log64(-1) returns NaN", isnan64(log64((float64){.d=-1.0})));
+
+	// Sine
+    TEST("sin(0) equals 0", sin(0.0) == 0.0);
+    TEST("sin(PI/6) approximates 0.5", sin(PI_OVER_6) > 0.499999 && sin(PI_OVER_6) < 0.500001);
+    TEST("sin(PI/4) approximates sqrt(1/2)", sin(PI_OVER_4) > 0.707106 && sin(PI_OVER_4) < 0.707108);
+    TEST("sin(PI/3) approximates sqrt(3/4)", sin(PI_OVER_3) > 0.866024 && sin(PI_OVER_3) < 0.866026);
+    TEST("sin(PI/2) equals 1", sin(PI_OVER_2) == 1.0);
+    TEST("sin(-PI/6) approximates -0.5", sin(-PI_OVER_6) > -0.500001 && sin(-PI_OVER_6) < -0.499999);
+    TEST("sin64(PI/2) equals 1", sin64((float64){.d=PI_OVER_2}).d == 1.0);
+    TEST("sin64(-PI/6) approximates -0.5", sin64((float64){.d=-PI_OVER_6}).d > -0.500001 && sin64((float64){.d=-PI_OVER_6}).d < -0.499999);
+
+    // Cosine
+    TEST("cos(0) equals 1", cos(0.0) == 1.0);
+    TEST("cos(PI/6) approximates sqrt(3/4)", cos(PI_OVER_6) > 0.866024 && cos(PI_OVER_6) < 0.866026);
+    TEST("cos(PI/4) approximates sqrt(1/2)", cos(PI_OVER_4) > 0.707106 && cos(PI_OVER_4) < 0.707108);
+    TEST("cos(PI/3) approximates 0.5", cos(PI_OVER_3) > 0.499999 && cos(PI_OVER_3) < 0.500001);
+    TEST("cos(PI/2) equals 0", cos(PI_OVER_2) == 0.0);
+    TEST("cos(-PI/3) approximates 0.5", cos(-PI_OVER_3) > 0.499999 && cos(-PI_OVER_3) < 0.500001);
+    TEST("cos64(0) equals 1", cos64((float64){.d=0.0}).d == 1.0);
+    TEST("cos64(PI/3) approximates 0.5", cos64((float64){.d=PI_OVER_3}).d > 0.499999 && cos64((float64){.d=PI_OVER_3}).d < 0.500001);
+
+    // Tangent
+    TEST("tan(0) equals 0", tan(0.0) == 0.0);
+    TEST("tan(PI/4) approximates 1", tan(PI_OVER_4) > 0.999999 && tan(PI_OVER_4) < 1.000001);
+    TEST("tan(-PI/4) approximates -1", tan(-PI_OVER_4) > -1.000001 && tan(-PI_OVER_4) < -0.999999);
+    TEST("tan(PI/6) approximates 1/sqrt(3)", tan(PI_OVER_6) > 0.577349 && tan(PI_OVER_6) < 0.577351);
+    TEST("tan64(0) equals 0", tan64((float64){.d=0.0}).d == 0.0);
+    TEST("tan64(PI/4) approximates 1", tan64((float64){.d=PI_OVER_4}).d > 0.999999 && tan64((float64){.d=PI_OVER_4}).d < 1.000001);
+
+    // Cotangent
+    TEST("cot(PI/4) approximates 1", cot(PI_OVER_4) > 0.999999 && cot(PI_OVER_4) < 1.000001);
+    TEST("cot(PI/3) approximates 1/sqrt(3)", cot(PI_OVER_3) > 0.577349 && cot(PI_OVER_3) < 0.577351);
+    TEST("cot(PI/6) approximates sqrt(3)", cot(PI_OVER_6) > 1.732049 && cot(PI_OVER_6) < 1.732052);
+    TEST("cot(-PI/4) approximates -1", cot(-PI_OVER_4) > -1.000001 && cot(-PI_OVER_4) < -0.999999);
+    TEST("cot64(PI/4) approximates 1", cot64((float64){.d=PI_OVER_4}).d > 0.999999 && cot64((float64){.d=PI_OVER_4}).d < 1.000001);
+
+    // Secant
+    TEST("sec(0) equals 1", sec(0.0) == 1.0);
+    TEST("sec(PI/3) approximates 2", sec(PI_OVER_3) > 1.999999 && sec(PI_OVER_3) < 2.000001);
+    TEST("sec(PI/4) approximates sqrt(2)", sec(PI_OVER_4) > 1.414212 && sec(PI_OVER_4) < 1.414214);
+    TEST("sec(-PI/3) approximates 2", sec(-PI_OVER_3) > 1.999999 && sec(-PI_OVER_3) < 2.000001);
+    TEST("sec64(0) equals 1", sec64((float64){.d=0.0}).d == 1.0);
+    TEST("sec64(PI/3) approximates 2", sec64((float64){.d=PI_OVER_3}).d > 1.999999 && sec64((float64){.d=PI_OVER_3}).d < 2.000001);
+
+    // Cosecant
+    TEST("cosec(PI/2) equals 1", cosec(PI_OVER_2) == 1.0);
+    TEST("cosec(PI/6) approximates 2", cosec(PI_OVER_6) > 1.999999 && cosec(PI_OVER_6) < 2.000001);
+    TEST("cosec(PI/4) approximates sqrt(2)", cosec(PI_OVER_4) > 1.414212 && cosec(PI_OVER_4) < 1.414214);
+    TEST("cosec(-PI/6) approximates -2", cosec(-PI_OVER_6) > -2.000001 && cosec(-PI_OVER_6) < -1.999999);
+    TEST("cosec64(PI/2) equals 1", cosec64((float64){.d=PI_OVER_2}).d == 1.0);
+    TEST("cosec64(PI/6) approximates 2", cosec64((float64){.d=PI_OVER_6}).d > 1.999999 && cosec64((float64){.d=PI_OVER_6}).d < 2.000001);
 
     // Floating-point exception state
     (void)get_fexception();

@@ -3,6 +3,8 @@
 #include <pstdlib.h>
 #include <pmaths.h>
 
+static const u64 SIGN_MASK64 = 0x8000000000000000ULL;
+static const u64 QUIET_MASK64 = 0x0008000000000000ULL;
 static const u64 EXP_MASK64 = 0x7FF0000000000000ULL;
 static const u64 FRAC_MASK64 = 0xFFFFFFFFFFFFFULL;
 static const u16 LARGEST_EXP64 = 0b11111111110;
@@ -11,20 +13,37 @@ static const u16 LARGEST_EXP64 = 0b11111111110;
 static const double EXP64_OVERFLOW_THRESHOLD = (double)709.782712893384;
 static const double EXP64_UNDERFLOW_THRESHOLD = (double)-745.133219101941;
 
-static bool _isfinite_wraise(float64 x, bool* raise_exception) {
-	if (raise_exception) *raise_exception = false;
+static const double INV_LN2 = 1.44269504088896340736;
+static const double LN2_HI = 0.69314718036912381649;
+static const double LN2_LO = 1.90821492927058770002e-10;
+static const double _2_POW_52 = 4503599627370496.0;
 
-	const u16 exp = (u16)((x.bits & EXP_MASK64) >> FLOAT64_FRACTION_BITS);
-	if (exp <= LARGEST_EXP64) return true;
-    const u64 frac = x.bits & FRAC_MASK64;
-	if (frac == 0) return false; // Infinity
+static const double SQRT2 = 1.41421356237309504880;
+static const double SQRT1_2 = 0.70710678118654752440;
+static const double SQRT3_2 = 0.86602540378443864676;
 
-	const u64 QUIET_MASK = 0x0008000000000000ULL;
-	if (x.bits & QUIET_MASK) return false; // qNaN
+static const double INV_PI_OVER_2 = 0.63661977236758134308;
+static const double PI_OVER_2_HI = 1.57079632679489655800;
+static const double PI_OVER_2_LO = 6.12323399573676603587e-17;
+static const double PI_OVER_2_MI = 6.07710050650619224932e-11;
 
-	if (raise_exception) *raise_exception = true; // sNaN
-	return false;
-}
+static const double PI_OVER_6 = 0.52359877559829887308;
+static const double PI_OVER_4 = 0.78539816339744830962;
+static const double PI_OVER_3 = 1.04719755119659774615;
+static const double PI_OVER_2 = 1.57079632679489661923;
+
+static const double S1 = -1.66666666666666324348e-01;
+static const double S2 = 8.33333333332248946124e-03;
+static const double S3 = -1.98412698298579493134e-04;
+static const double S4 = 2.75573137070700676789e-06;
+static const double S5 = -2.50507602534068634195e-08;
+static const double S6 = 1.58969099521155010221e-10;
+static const double C1 = 4.16666666666666019037e-02;
+static const double C2 = -1.38888888888741095749e-03;
+static const double C3 = 2.48015872894767294178e-05;
+static const double C4 = -2.75573143513906633035e-07;
+static const double C5 = 2.08757232129817482790e-09;
+static const double C6 = -1.13596475577881948265e-11;
 
 static u64 _round_shift_right(u64 value, i64 shift, bool* inexact) {
 	if (inexact) *inexact = false;
@@ -44,20 +63,29 @@ static u64 _round_shift_right(u64 value, i64 shift, bool* inexact) {
     return result;
 }
 
-__IFN float64 ceil64(float64 x) {
-	bool raise_exception = false;
-	if (!_isfinite_wraise(x, &raise_exception)) {
-		if (raise_exception) {
-			__raise_fexception((FException){.function="ceil64", .msg="Argument 'x' is invalid (NaN)", .value=FEXCEPTION_INVALID});
-			return FLOAT64_QUIET_NAN;
-		}
-		return x;
-	}
+static i32 _round_nearest_even_i32(double x) {
+    i32 n = (i32)x;
+    double fraction = x - (double)n;
 
+    if (fraction > 0.5 || (fraction == 0.5 && n % 2 != 0)) n++;
+	else if (fraction < -0.5 || (fraction == -0.5 && n % 2 != 0)) n--;
+    return n;
+}
+
+__IFN float64 ceil64(float64 x) {
 	const u8 sign = (u8)((x.bits >> ((sizeof(float64)*8)-1)) & 0x1);
 	const u16 exp = (u16)((x.bits & EXP_MASK64) >> FLOAT64_FRACTION_BITS);
 	const u64 frac = (x.bits & FRAC_MASK64);
     const i32 e = (i32)exp - FLOAT64_EXP_BIAS;
+
+	if (exp == 0b11111111111) {
+		if (frac == 0) return x; // Inf
+		if (x.bits & QUIET_MASK64) return x;
+	
+		__raise_fexception((FException){.function="ceil64", .msg="Argument 'x' is invalid (NaN)", .value=FEXCEPTION_INVALID});
+		x.bits |= QUIET_MASK64;
+		return x;
+	}
 
     if (e >= FLOAT64_FRACTION_BITS) return x;
     else if (e < 0) {
@@ -80,19 +108,19 @@ __IFN float64 ceil64(float64 x) {
 __IFN double ceil(double x) {return (ceil64((float64){.d=x})).d;}
 
 __IFN float64 floor64(float64 x) {
-	bool raise_exception = false;
-	if (!_isfinite_wraise(x, &raise_exception)) {
-		if (raise_exception) {
-			__raise_fexception((FException){.function="floor64", .msg="Argument 'x' is invalid (NaN)", .value=FEXCEPTION_INVALID});
-			return FLOAT64_QUIET_NAN;
-		}
-		return x;
-	}
-
 	const u8 sign = (u8)((x.bits >> ((sizeof(float64)*8)-1)) & 0x1);
 	const u16 exp = (u16)((x.bits & EXP_MASK64) >> FLOAT64_FRACTION_BITS);
 	const u64 frac = (x.bits & FRAC_MASK64);
     const i32 e = (i32)exp - FLOAT64_EXP_BIAS;
+
+	if (exp == 0b11111111111) {
+		if (frac == 0) return x; // Inf
+		if (x.bits & QUIET_MASK64) return x;
+	
+		__raise_fexception((FException){.function="floor64", .msg="Argument 'x' is invalid (NaN)", .value=FEXCEPTION_INVALID});
+		x.bits |= QUIET_MASK64;
+		return x;
+	}
 
     if (e >= FLOAT64_FRACTION_BITS) return x;
     else if (e < 0) {
@@ -121,12 +149,11 @@ __IFN float64 scalbn64(float64 x, i32 n) {
 
 	if (exp == 0b11111111111) {
 		if (frac == 0) return x; // Inf
-
-		const u64 QUIET_MASK = 0x0008000000000000ULL;
-		if (x.bits & QUIET_MASK) return x;
+		if (x.bits & QUIET_MASK64) return x;
 	
 		__raise_fexception((FException){.function="scalbn64", .msg="Argument 'x' is invalid (NaN)", .value=FEXCEPTION_INVALID});
-		return FLOAT64_QUIET_NAN;
+		x.bits |= QUIET_MASK64;
+		return x;
 	} 
 	
 	if (n == 0) return x;
@@ -208,15 +235,14 @@ __IFN float64 exp64(float64 x) {
 	if (exp == 0b11111111111) {
 		if (frac == 0) {
 			// Inf
-			if (sign) return (float64)0.0;
+			if (sign) return (float64){.d=0.0};
 			return x;
 		}
-
-		const u64 QUIET_MASK = 0x0008000000000000ULL;
-		if (x.bits & QUIET_MASK) return x;
+		if (x.bits & QUIET_MASK64) return x;
 	
 		__raise_fexception((FException){.function="exp64", .msg="Argument 'x' is invalid (NaN)", .value=FEXCEPTION_INVALID});
-		return FLOAT64_QUIET_NAN;
+		x.bits |= QUIET_MASK64;
+		return x;
 	}
 
 	if ((x.bits & ~((u64)1 << ((sizeof(float64)*8)-1))) == 0) return (float64)1.0;
@@ -229,15 +255,11 @@ __IFN float64 exp64(float64 x) {
 		__raise_fexception((FException){.function="exp64", .msg="Result underflowed", .value=FEXCEPTION_UNDERFLOW});
 		__raise_fexception((FException){.function="exp64", .msg="Inexact result", .value=FEXCEPTION_INEXACT});
 
-		return (float64)0.0;
+		return (float64){.d=0.0};
 	}
 
-	const double INV_LN2 = 1.44269504088896340736;
-    const double LN2_HI = 0.69314718036912381649;
-    const double LN2_LO = 1.90821492927058770002e-10;
-
 	double z = x.d * INV_LN2;
-    i32 k = (i32)(z + (z >= 0.0 ? 0.5 : -0.5));
+    i32 k = _round_nearest_even_i32(z);
 	
     double r = x.d - (double)k * LN2_HI;
     r -= (double)k * LN2_LO;
@@ -264,3 +286,361 @@ __IFN float64 exp64(float64 x) {
 	return output;
 }
 __IFN double exp(double x) {return (exp64((float64){.d=x})).d;}
+
+__IFN float64 log64(float64 x) {
+	const u8 sign = (u8)((x.bits >> ((sizeof(float64)*8)-1)) & 0x1);
+	const u16 exp = (u16)((x.bits & EXP_MASK64) >> FLOAT64_FRACTION_BITS);
+	const u64 frac = (x.bits & FRAC_MASK64);
+
+	if (exp == 0b11111111111) { // NaN / Inf
+		if (frac == 0) {
+			if (sign) { // -Inf
+				__raise_fexception((FException){.function="log64", .msg="Argument 'x' is invalid", .value=FEXCEPTION_INVALID});
+				return FLOAT64_QUIET_NAN;
+			}
+			return x; // +Inf
+		}
+		if (x.bits & QUIET_MASK64) return x; // qNaN
+	
+		// sNaN
+		__raise_fexception((FException){.function="log64", .msg="Argument 'x' is invalid (NaN)", .value=FEXCEPTION_INVALID});
+		x.bits |= QUIET_MASK64;
+		return x;
+	} else if (exp == 0x0 && frac == 0x0) { // (+/-)0.0
+		__raise_fexception((FException){.function="log64", .msg="Attempted log with argument 'x' as +/-0.0", .value=FEXCEPTION_DIVZERO});
+		return FLOAT64_NEGATIVE_INFINITY;
+	} else if (sign) { // -finite
+		__raise_fexception((FException){.function="log64", .msg="Argument 'x' is invalid", .value=FEXCEPTION_INVALID});
+		return FLOAT64_QUIET_NAN;
+	} else if (x.d == 1.0) return (float64){.d=0.0};
+	
+	i64 e = 0;
+	double m = 0.0;
+	if (exp == 0x0) { // frac != 0x0 since we already test it with 0x0 above : (+/-)0.0
+		u32 top = 0;
+		for (u64 t = frac; t > 1; t >>= 1) top++;
+
+		e = (i64)top - 1074;
+		
+		u64 normalized = frac << (FLOAT64_FRACTION_BITS - top);
+		m = 1.0 + (double)(normalized & FRAC_MASK64) / _2_POW_52;
+	} else {
+		e = (i64)exp - FLOAT64_EXP_BIAS;
+		m = 1.0 + (double)frac / _2_POW_52;
+	}
+
+	if (m > SQRT2) {
+    	m *= 0.5;
+    	e++;
+	}
+
+	double t = (m - 1.0) / (m + 1.0);
+	double t2 = t * t;
+
+	double p = 1.0 / 39.0;
+	for (i32 i = 18; i >= 1; i -= 1) p = (1.0 / (double)(2*i + 1)) + t2 * p;
+	p = 1.0 + t2 * p;
+
+	double log_m = 2.0 * t * p;
+	double result = (double)e * LN2_HI;
+	result += log_m;
+	result += (double)e * LN2_LO;
+
+	__raise_fexception((FException){.function="log64", .msg="Inexact result", .value=FEXCEPTION_INEXACT});
+    return (float64){.d=result};
+}
+__IFN double log(double x) {return (log64((float64){.d=x})).d;}
+
+__IFN float64 pow64(float64 x, float64 y) {
+    const u8 xsign = (u8)((x.bits & SIGN_MASK64) != 0);
+    const u16 xexp = (u16)((x.bits & EXP_MASK64) >> FLOAT64_FRACTION_BITS);
+    const u64 xfrac = x.bits & FRAC_MASK64;
+
+    const u8 ysign = (u8)((y.bits & SIGN_MASK64) != 0);
+    const u16 yexp = (u16)((y.bits & EXP_MASK64) >> FLOAT64_FRACTION_BITS);
+    const u64 yfrac = y.bits & FRAC_MASK64;
+
+    const u8 xnan = (xexp == 0x7FF && xfrac != 0);
+    const u8 ynan = (yexp == 0x7FF && yfrac != 0);
+
+    const u8 xsnan = xnan && !(x.bits & QUIET_MASK64);
+    const u8 ysnan = ynan && !(y.bits & QUIET_MASK64);
+
+    const u8 xinf = (xexp == 0x7FF && xfrac == 0);
+    const u8 yinf = (yexp == 0x7FF && yfrac == 0);
+
+    const u8 xzero = (xexp == 0 && xfrac == 0);
+    const u8 yzero = (yexp == 0 && yfrac == 0);
+
+    const u8 xone = (x.bits == 0x3FF0000000000000ULL);
+    const u8 xmone = (x.bits == 0xBFF0000000000000ULL);
+
+	if (xsnan || ysnan) __raise_fexception((FException){.function="pow64", .msg="Argument 'x'/'y' is NaN", .value=FEXCEPTION_INVALID});
+	
+	if (yzero) return (float64){.d=1.0};
+	if (xone) return (float64){.d=1.0};
+	
+	if (xnan) {x.bits |= QUIET_MASK64; return x;}
+    if (ynan) {y.bits |= QUIET_MASK64; return y;}
+
+	u8 y_integer = 0;
+    u8 y_odd = 0;
+
+    if (!yinf && yexp != 0) {
+        const i64 e = (i64)yexp - FLOAT64_EXP_BIAS;
+
+        if (e >= 0) {
+            if (e > 52) { // Every representable integer above 2^53 is even
+                y_integer = 1;
+                y_odd = 0;
+            } else {
+                const u64 significand = (1ULL << FLOAT64_FRACTION_BITS) | yfrac;
+                const u32 shift = (u32)(FLOAT64_FRACTION_BITS - e);
+                const u64 fractional_mask = (1ULL << shift) - 1ULL;
+
+                if ((significand & fractional_mask) == 0) {
+                    y_integer = 1;
+                    y_odd = (u8)((significand >> shift) & 1ULL);
+                }
+            }
+        }
+    }
+
+	if (xmone) {
+        if (yinf) return (float64){.d=1.0};
+        return (float64){.d=(y_odd ? -1.0 : 1.0)};
+    }
+
+	if (yinf) {
+        const u64 abs_x_bits = x.bits & ~SIGN_MASK64;
+        const double abs_x = ((float64){.bits=abs_x_bits}).d;
+
+        if (abs_x == 1.0) return (float64){.d=1.0};
+        if ((!ysign && abs_x > 1.0) || (ysign && abs_x < 1.0)) return FLOAT64_INFINITY;
+
+        return (float64){.d=0.0};
+    }
+	
+	if (xzero) {
+        if (!ysign) return (float64){.bits=((xsign && y_odd) ? SIGN_MASK64 : 0ULL)};
+        __raise_fexception((FException){.function="pow64", .msg="Zero raised to a negative power", .value=FEXCEPTION_DIVZERO});
+        return (float64){.bits=(((xsign && y_odd) ? SIGN_MASK64 : 0ULL) | EXP_MASK64)};
+    }
+
+    if (xinf) {
+        if (!ysign) return (float64){.bits=(((xsign && y_odd) ? SIGN_MASK64 : 0ULL) | EXP_MASK64)};
+        return (float64){.bits=((xsign && y_odd) ? SIGN_MASK64 : 0ULL)};
+    }
+
+    if (xsign && !y_integer) {
+        __raise_fexception((FException){.function="pow64", .msg="Argument 'x' is negative with non-integer exponent", .value=FEXCEPTION_INVALID});
+        return FLOAT64_QUIET_NAN;
+    }
+
+	if (y_integer) {
+		i64 exponent = (i64)y.d;
+		if (exponent < 0) exponent = -exponent;
+		
+		u8 negative_result = xsign && y_odd;
+
+		float64 base = x;
+		base.bits &= ~SIGN_MASK64;
+
+		float64 result = {.d=1.0};
+		while (exponent > 0) {
+			if (exponent & 1) result.d *= base.d;
+			exponent >>= 1;
+			if (exponent) base.d *= base.d;
+		}
+
+		if (ysign) result.d = 1.0 / result.d;
+		if (negative_result) result.bits ^= SIGN_MASK64;
+		return result;
+	}
+
+    float64 abs_x = x;
+    abs_x.bits &= ~SIGN_MASK64;
+
+    float64 result = exp64((float64){.d=(y.d * log64(abs_x).d)});
+    if (xsign && y_odd) result.bits ^= SIGN_MASK64;
+    return result;
+}
+__IFN double pow(double x, double y) {return (pow64((float64){.d=x}, (float64){.d=y})).d;}
+
+__IFN float64 sin64(float64 x) {
+	const u8 sign = (u8)((x.bits >> ((sizeof(float64)*8)-1)) & 0x1);
+	const u16 exp = (u16)((x.bits & EXP_MASK64) >> FLOAT64_FRACTION_BITS);
+	const u64 frac = (x.bits & FRAC_MASK64);
+
+	if (exp == 0b11111111111) { // NaN / Inf
+		if (frac == 0) {
+			__raise_fexception((FException){.function="sin64", .msg="Argument 'x' is invalid", .value=FEXCEPTION_INVALID});
+			return FLOAT64_QUIET_NAN;
+		}
+		if (x.bits & QUIET_MASK64) return x; // qNaN
+	
+		// sNaN
+		__raise_fexception((FException){.function="sin64", .msg="Argument 'x' is invalid (NaN)", .value=FEXCEPTION_INVALID});
+		x.bits |= QUIET_MASK64;
+		return x;
+	} else if (exp == 0x0 && frac == 0x0) return x; // (+/-)0.0
+
+	double a = ((float64){.bits=x.bits & ~SIGN_MASK64}).d;
+	double result = 0.0;
+
+    if (a == PI_OVER_6) {
+    	result = 0.5;
+		
+		precomputed_return: {
+			if (sign) result = -result;
+			return (float64){.d=result};
+		}
+	} else if (a == PI_OVER_4) {
+		result = SQRT1_2;
+		goto precomputed_return;
+	} else if (a == PI_OVER_3) {
+		result = SQRT3_2;
+		goto precomputed_return;
+	} else if (a == PI_OVER_2) {
+		result = 1.0;
+		goto precomputed_return;
+	}
+
+	double z = a * INV_PI_OVER_2;
+    i32 k = _round_nearest_even_i32(z);
+
+    double kd = (double)k;
+    double r = a - kd * PI_OVER_2_HI;
+    r -= kd * PI_OVER_2_MI;
+    r -= kd * PI_OVER_2_LO;
+
+	double zz = r * r;
+    double sp = S6;
+    sp = S5 + zz * sp;
+    sp = S4 + zz * sp;
+    sp = S3 + zz * sp;
+    sp = S2 + zz * sp;
+    sp = S1 + zz * sp;
+    double sin_r = r + (r * zz) * sp;
+
+	double cp = C6;
+    cp = C5 + zz * cp;
+    cp = C4 + zz * cp;
+    cp = C3 + zz * cp;
+    cp = C2 + zz * cp;
+    cp = C1 + zz * cp;
+    double cos_r = 1.0 - (zz * 0.5 - zz * zz * cp);
+
+	switch ((u32)k & 3U) {
+        case 0: result = sin_r; break;
+        case 1: result = cos_r; break;
+        case 2: result = -sin_r; break;
+        default: result = -cos_r; break;
+    }
+
+	if (sign) result = -result;
+
+	__raise_fexception((FException){.function="sin64", .msg="Inexact result", .value=FEXCEPTION_INEXACT});
+	return (float64){.d=result};
+}
+__IFN double sin(double x) {return (sin64((float64){.d=x})).d;}
+
+__IFN float64 cos64(float64 x) {
+	const u16 exp = (u16)((x.bits & EXP_MASK64) >> FLOAT64_FRACTION_BITS);
+	const u64 frac = (x.bits & FRAC_MASK64);
+
+	if (exp == 0b11111111111) { // NaN / Inf
+		if (frac == 0) {
+			__raise_fexception((FException){.function="cos64", .msg="Argument 'x' is invalid", .value=FEXCEPTION_INVALID});
+			return FLOAT64_QUIET_NAN;
+		}
+		if (x.bits & QUIET_MASK64) return x; // qNaN
+	
+		// sNaN
+		__raise_fexception((FException){.function="cos64", .msg="Argument 'x' is invalid (NaN)", .value=FEXCEPTION_INVALID});
+		x.bits |= QUIET_MASK64;
+		return x;
+	}
+
+	double a = ((float64){.bits=x.bits & ~SIGN_MASK64}).d;
+	double result = 0.0;
+
+    if (a == 0.0) {
+        result = 1.0;
+        return (float64){.d=result};
+    } else if (a == PI_OVER_6) {
+        result = SQRT3_2;
+        return (float64){.d=result};
+    } else if (a == PI_OVER_4) {
+        result = SQRT1_2;
+        return (float64){.d=result};
+    } else if (a == PI_OVER_3) {
+        result = 0.5;
+        return (float64){.d=result};
+    } else if (a == PI_OVER_2) {
+        result = 0.0;
+        return (float64){.d=result};
+    }
+
+	double z = a * INV_PI_OVER_2;
+    i32 k = _round_nearest_even_i32(z);
+
+    double kd = (double)k;
+    double r = a - kd * PI_OVER_2_HI;
+    r -= kd * PI_OVER_2_MI;
+    r -= kd * PI_OVER_2_LO;
+
+	double zz = r * r;
+    double sp = S6;
+    sp = S5 + zz * sp;
+    sp = S4 + zz * sp;
+    sp = S3 + zz * sp;
+    sp = S2 + zz * sp;
+    sp = S1 + zz * sp;
+    double sin_r = r + (r * zz) * sp;
+
+	double cp = C6;
+    cp = C5 + zz * cp;
+    cp = C4 + zz * cp;
+    cp = C3 + zz * cp;
+    cp = C2 + zz * cp;
+    cp = C1 + zz * cp;
+    double cos_r = 1.0 - (zz * 0.5 - zz * zz * cp);
+
+	switch ((u32)k & 3U) {
+        case 0: result = cos_r; break;
+        case 1: result = -sin_r; break;
+        case 2: result = -cos_r; break;
+        default: result = sin_r; break;
+    }
+
+	__raise_fexception((FException){.function="cos64", .msg="Inexact result", .value=FEXCEPTION_INEXACT});
+	return (float64){.d=result};
+}
+__IFN double cos(double x) {return (cos64((float64){.d=x})).d;}
+
+__IFN float64 tan64(float64 x) {
+    float64 s = sin64(x);
+    float64 c = cos64(x);
+    return (float64){.d=(s.d / c.d)};
+}
+__IFN double tan(double x) {return (tan64((float64){.d=x})).d;}
+
+__IFN float64 cot64(float64 x) {
+    float64 s = sin64(x);
+    float64 c = cos64(x);
+    return (float64){.d=(c.d / s.d)};
+}
+__IFN double cot(double x) {return (cot64((float64){.d=x})).d;}
+
+__IFN float64 sec64(float64 x) {
+    float64 c = cos64(x);
+    return (float64){.d=(1.0 / c.d)};
+}
+__IFN double sec(double x) {return (sec64((float64){.d=x})).d;}
+
+__IFN float64 cosec64(float64 x) {
+    float64 s = sin64(x);
+    return (float64){.d=(1.0 / s.d)};
+}
+__IFN double cosec(double x) {return (cosec64((float64){.d=x})).d;}

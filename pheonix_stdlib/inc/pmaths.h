@@ -53,42 +53,49 @@ typedef struct {u64 bits[4];} float256; // Floating Type with precision of 71-73
 #define FLOAT16_SIGNALING_NAN ((float16){.bits=0b0111110000000001}) // Floating point Signaling NaN (Not a Number) for `float16` (may raise exceptions)
 #define FLOAT16_INFINITY ((float16){.bits=0b0111110000000000}) // Floating point positive infinity for `float16`
 #define FLOAT16_NEGATIVE_INFINITY ((float16){.bits=0b1111110000000000}) // Floating point negative infinity for `float16`
+#define FLOAT16_PI ((float16){.bits=0b0100001001001000}) // Floating point PI constant for `float16`
 
 #define FLOAT32_NAN ((float32){.f=__builtin_nanf("")}) // Floating point NaN (Not a Number) for `float32` (doesn't raise exceptions)
 #define FLOAT32_QUIET_NAN FLOAT32_NAN // Floating point Quiet NaN (Not a Number) for `float32` (doesn't raise exceptions)
 #define FLOAT32_SIGNALING_NAN ((float32){.f=__builtin_nansf("")}) // Floating point Signaling NaN (Not a Number) for `float32` (may raise exceptions)
 #define FLOAT32_INFINITY ((float32){.f=__builtin_inff()}) // Floating point positive infinity for `float32`
 #define FLOAT32_NEGATIVE_INFINITY ((float32){.f=-(__builtin_inff())}) // Floating point negative infinity for `float32`
+#define FLOAT32_PI ((float32){.f=3.1415927410125732421875f}) // Floating point PI constant for `float32`
 
 #define FLOAT_NAN (__builtin_nanf("")) // Floating point NaN (Not a Number) for float (`float32`) (doesn't raise exceptions)
 #define FLOAT_QUIET_NAN FLOAT_NAN // Floating point Quiet NaN (Not a Number) for float (`float32`) (doesn't raise exceptions)
 #define FLOAT_SIGNALING_NAN (__builtin_nansf("")) // Floating point Signaling NaN (Not a Number) for float (`float32`) (may raise exceptions)
 #define FLOAT_INFINITY (__builtin_inff()) // Floating point positive infinity for float (`float32`)
 #define FLOAT_NEGATIVE_INFINITY (-__builtin_inff()) // Floating point negative infinity for float (`float32`)
+#define FLOAT_PI (3.1415927410125732421875f) // Floating point PI constant for `float` (`float32`)
 
 #define FLOAT64_NAN ((float64){.d=__builtin_nan("")}) // Floating point NaN (Not a Number) for `float64` (doesn't raise exceptions)
 #define FLOAT64_QUIET_NAN FLOAT64_NAN // Floating point Quiet NaN (Not a Number) for `float64` (doesn't raise exceptions)
 #define FLOAT64_SIGNALING_NAN ((float64){.d=__builtin_nans("")}) // Floating point Signaling NaN (Not a Number) for `float64` (may raise exceptions)
 #define FLOAT64_INFINITY ((float64){.d=__builtin_inf()}) // Floating point positive infinity for `float64`
 #define FLOAT64_NEGATIVE_INFINITY ((float64){.d=-(__builtin_inf())}) // Floating point negative infinity for `float64`
+#define FLOAT64_PI ((float64){.d=3.14159265358979323846264338327950288}) // Floating point PI constant for `float64`
 
 #define DOUBLE_NAN (__builtin_nan("")) // Floating point NaN (Not a Number) for double (`float64`) (doesn't raise exceptions)
 #define DOUBLE_QUIET_NAN DOUBLE_NAN // Floating point Quiet NaN (Not a Number) for double (`float64`) (doesn't raise exceptions)
 #define DOUBLE_SIGNALING_NAN (__builtin_nans("")) // Floating point Signaling NaN (Not a Number) for double (`float64`) (may raise exceptions)
 #define DOUBLE_INFINITY (__builtin_inf()) // Floating point positive infinity for double (`float64`)
 #define DOUBLE_NEGATIVE_INFINITY (-__builtin_inf()) // Floating point negative infinity for double (`float64`)
+#define DOUBLE_PI (3.14159265358979323846264338327950288) // Floating point PI constant for `double` (`float64`)
 
 #define FLOAT128_NAN ((float128){.bits={((u64)0b01111111111111111 << 47), 0x0}}) // Floating point NaN (Not a Number) for `float128` (doesn't raise exceptions)
 #define FLOAT128_QUIET_NAN FLOAT128_NAN // Floating point Quiet NaN (Not a Number) for `float128` (doesn't raise exceptions)
 #define FLOAT128_SIGNALING_NAN ((float128){.bits={((u64)0b0111111111111111 << 48), 0x1}}) // Floating point Signaling NaN (Not a Number) for `float128` (may raise exceptions)
 #define FLOAT128_INFINITY ((float128){.bits={((u64)0b0111111111111111 << 48), 0x0}}) // Floating point positive infinity for `float128`
 #define FLOAT128_NEGATIVE_INFINITY ((float128){.bits={((u64)0b1111111111111111 << 48), 0x0}}) // Floating point negative infinity for `float128`
+#define FLOAT128_PI ((float128){.bits={0x4000921FB54442D1ULL, 0x8469898CC51701B8ULL}}) // Floating point PI constant for `float128`
 
 #define FLOAT256_NAN ((float256){.bits={((u64)0b011111111111111111111 << 43), 0x0, 0x0, 0x0}}) // Floating point NaN (Not a Number) for `float256` (doesn't raise exceptions)
 #define FLOAT256_QUIET_NAN FLOAT256_NAN // Floating point Quiet NaN (Not a Number) for `float256` (doesn't raise exceptions)
 #define FLOAT256_SIGNALING_NAN ((float256){.bits={((u64)0b01111111111111111111 << 44, 0x0, 0x1), 0x1}}) // Floating point Signaling NaN (Not a Number) for `float256` (may raise exceptions)
 #define FLOAT256_INFINITY ((float256){.bits={((u64)0b01111111111111111111 << 44), 0x0, 0x0, 0x0}}) // Floating point positive infinity for `float256`
 #define FLOAT256_NEGATIVE_INFINITY ((float256){.bits={((u64)0b11111111111111111111 << 44), 0x0, 0x0, 0x0}}) // Floating point negative infinity for `float256`
+#define FLOAT256_PI ((float256){.bits={0x40000921FB54442DULL, 0x18469898CC51701BULL, 0x839A252049C1114CULL, 0xF98E804177D4C762ULL}}) // Floating point PI constant for `float256`
 
 /*
 Floating Point Exception values
@@ -300,6 +307,102 @@ exp64 - Exponential (`float64`)
 Returns the mathematical constant `e` (Euler's number) raised to power `x`
 */
 __IFN float64 exp64(float64 x);
+
+/*
+log - Logarithm (`double`)
+Returns the logarithm of `x`
+*/
+__IFN double log(double x);
+
+/*
+log64 - Exponential (`float64`)
+Returns the logarithm of `x`
+*/
+__IFN float64 log64(float64 x);
+
+/*
+pow - Power (`double`)
+Returns `x` raised to `y` (`x^y`)
+*/
+__IFN double pow(double x, double y);
+
+/*
+pow64 - Power (`float64`)
+Returns `x` raised to `y` (`x^y`)
+*/
+__IFN float64 pow64(float64 x, float64 y);
+
+/*
+sin - Sine (`double`)
+Returns the sine of `x` (in radians)
+*/
+__IFN double sin(double x);
+
+/*
+sin64 - Sine (`float64`)
+Returns the sine of `x` (in radians)
+*/
+__IFN float64 sin64(float64 x);
+
+/*
+cos - Cosine (`double`)
+Returns the cosine of `x` (in radians)
+*/
+__IFN double cos(double x);
+
+/*
+cos64 - Cosine (`float64`)
+Returns the cosine of `x` (in radians)
+*/
+__IFN float64 cos64(float64 x);
+
+/*
+tan - Tangent (`double`)
+Returns the tangent of `x` (in radians)
+*/
+__IFN double tan(double x);
+
+/*
+tan64 - Tangent (`float64`)
+Returns the tangent of `x` (in radians)
+*/
+__IFN float64 tan64(float64 x);
+
+/*
+cot - Cotangent (`double`)
+Returns the cotangent of `x` (in radians)
+*/
+__IFN double cot(double x);
+
+/*
+cot64 - Cotangent (`float64`)
+Returns the cotangent of `x` (in radians)
+*/
+__IFN float64 cot64(float64 x);
+
+/*
+sec - Secant (`double`)
+Returns the secant of `x` (in radians)
+*/
+__IFN double sec(double x);
+
+/*
+sec64 - Secant (`float64`)
+Returns the secant of `x` (in radians)
+*/
+__IFN float64 sec64(float64 x);
+
+/*
+cosec - Cosecant (`double`)
+Returns the cosecant of `x` (in radians)
+*/
+__IFN double cosec(double x);
+
+/*
+cosec64 - Cosecant (`float64`)
+Returns the cosecant of `x` (in radians)
+*/
+__IFN float64 cosec64(float64 x);
 
 #ifdef __cplusplus
 }
