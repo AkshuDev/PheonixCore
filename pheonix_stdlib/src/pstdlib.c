@@ -31,10 +31,10 @@ struct __attribute__((aligned(16))) PHM_Hdr {
 
     usize_t auto_free_idx; // Auto free idx (if auto_free == true)
     struct PHM_Hdr* next; // Next linked allocation
+	struct PHM_Hdr* last; // The last (ending) linked allocation
 	struct PHM_Hdr* prev; // Previous linked allocation
 	struct PHM_Hdr* root; // Root linked allocation
 
-    usize_t next_count; // Number of linked allocations
 	u64 magic; // Magic of the header
 };
 
@@ -279,6 +279,40 @@ __IFN uoff_t findbyte(const void* search_area, byte_t byte, usize_t size) {
 	return 0;
 }
 
+static void _linkalloc(struct PHM_Hdr* hdr, void* link) {
+	struct PHM_Hdr* lhdr = (struct PHM_Hdr*)((u8*)link - sizeof(struct PHM_Hdr));
+	if (lhdr->magic != __PHM_HDR_MAGIC__) __plib_abort_werror("(in function linkalloc) Provided link pointer is corrupt/invalid!");
+	if (!(lhdr->flags & __PHM_HDR_FLAG_ALLOCATED__)) __plib_abort_werror("(in function linkalloc) Provided link pointer is corrupt/invalid!");
+	if ((lhdr->next && !lhdr->last) || (!lhdr->next && lhdr->last) || !lhdr->root) __plib_abort_werror("(in function linkalloc) Provided link pointer is corrupt/invalid!");
+
+	if (lhdr->last) {
+		struct PHM_Hdr* llhdr = (struct PHM_Hdr*)((u8*)lhdr->last - sizeof(struct PHM_Hdr));
+		if (llhdr->magic != __PHM_HDR_MAGIC__) __plib_abort_werror("(in function linkalloc) Provided link pointer's last linked allocation is corrupt/invalid!");
+		if (!(llhdr->flags & __PHM_HDR_FLAG_ALLOCATED__)) __plib_abort_werror("(in function linkalloc) Provided link pointer's last linked allocation is corrupt/invalid!");
+		if ((llhdr->next && !llhdr->last) || (!llhdr->next && lhdr->last) || llhdr->root != lhdr->root) __plib_abort_werror("(in function linkalloc) Provided link pointerls last linked allocation is corrupt/invalid!");
+
+		llhdr->next = hdr;
+		hdr->prev = llhdr;
+		hdr->root = llhdr->root;
+
+		lhdr->last = hdr;
+	} else {
+		lhdr->next = hdr;
+		lhdr->last = hdr;
+		hdr->root = lhdr;
+		hdr->prev = lhdr;
+	}
+}
+
+__IFN void linkalloc(void* ptr, void* link) {
+	struct PHM_Hdr* hdr = (struct PHM_Hdr*)((u8*)ptr - sizeof(struct PHM_Hdr));
+	if (hdr->magic != __PHM_HDR_MAGIC__) __plib_abort_werror("(in function linkalloc) Provided pointer is corrupt/invalid!");
+	if (!(hdr->flags & __PHM_HDR_FLAG_ALLOCATED__)) __plib_abort_werror("(in function linkalloc) Provided pointer is corrupt/invalid!");
+	if ((hdr->next && !hdr->last) || (!hdr->next && hdr->last) || !hdr->root) __plib_abort_werror("(in function linkalloc) Provided pointer is corrupt/invalid!");
+
+	_linkalloc(hdr, link);
+}
+
 __IFN void* exalloc(usize_t size, uint_t type, void* link, bool auto_free) {
 	if (size < 1) return PNULL;
 
@@ -339,20 +373,12 @@ __IFN void* exalloc(usize_t size, uint_t type, void* link, bool auto_free) {
     hdr->size = size;
     hdr->flags = auto_free ? __PHM_HDR_FLAG_AUTO_FREE__ | __PHM_HDR_FLAG_ALLOCATED__ : __PHM_HDR_FLAG_ALLOCATED__;
     hdr->auto_free_idx = 0;
-    hdr->next_count = 0;
 	hdr->root = hdr;
+	hdr->next = PNULL;
+	hdr->prev = PNULL;
+	hdr->last = PNULL;
     
-	if (link) {
-		struct PHM_Hdr* lhdr = (struct PHM_Hdr*)((u8*)link - sizeof(struct PHM_Hdr));
-		if (lhdr->magic != __PHM_HDR_MAGIC__) __plib_abort_werror("(in function exalloc) Provided link pointer is corrupt/invalid!");
-    	if (!(lhdr->flags & __PHM_HDR_FLAG_ALLOCATED__)) __plib_abort_werror("(in function exalloc) Provided link pointer is corrupt/invalid!");
-
-        lhdr->next = hdr;
-		hdr->root = lhdr->root ? lhdr->root : hdr;
-		hdr->prev = lhdr;
-
-		lhdr->next_count++;
-	}
+	if (link) _linkalloc(hdr, link);
 
 	hdr->magic = __PHM_HDR_MAGIC__;
 
@@ -401,10 +427,10 @@ static void _dealloc(void* ptr, struct PHM_Hdr* hdr, bool append_to_free_list, b
 	if (hdr->magic != __PHM_HDR_MAGIC__) __plib_abort_werror("(in function dealloc) Provided pointer is corrupt/invalid!");
     if (!(hdr->flags & __PHM_HDR_FLAG_ALLOCATED__)) __plib_abort_werror("(in function dealloc) Provided pointer is corrupt/invalid!");
 
-	if (hdr->next_count > 0 && hdr->next) _dealloc((void*)((u8*)hdr->next + sizeof(struct PHM_Hdr)), hdr->next, append_to_free_list, remove_from_auto_free);
+	if (hdr->next) _dealloc((void*)((u8*)hdr->next + sizeof(struct PHM_Hdr)), hdr->next, append_to_free_list, remove_from_auto_free);
     if (hdr->flags & __PHM_HDR_FLAG_AUTO_FREE__) {
         // Add a free slot
-        if (__plib_exalloc_ptrs[hdr->auto_free_idx] == ptr) {
+        if (hdr->auto_free_idx < __plib_exalloc_count && __plib_exalloc_ptrs[hdr->auto_free_idx] == ptr) {
             if (remove_from_auto_free) __plib_exalloc_ptrs[hdr->auto_free_idx] = PNULL;
             if (append_to_free_list && __plib_exalloc_free_count < __plib_exalloc_capacity)
                 __plib_exalloc_free_stack[__plib_exalloc_free_count++] = hdr->auto_free_idx;
@@ -507,6 +533,14 @@ __IFN void* rzalloc(void* ptr, usize_t size) {
 
     dealloc(ptr);
     return nptr;
+}
+
+__IFN bool isallocated(void* ptr) {
+	if (!__plib_exalloc_ptrs || __plib_exalloc_capacity < 1) return false;
+	for (usize_t i = 0; i < __plib_exalloc_count; i++) {
+		if (ptr == __plib_exalloc_ptrs[i]) return true;
+	}
+	return false;
 }
 
 __IFN void* alignptr(void* ptr, usize_t alignment) {

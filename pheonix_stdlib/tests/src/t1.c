@@ -236,7 +236,7 @@ static void test_alloc(void) {
         TEST("Allocate memory block", ptrs[i] != PNULL);
 
         if (ptrs[i]) {
-            fillbuf(ptrs[i], (byte_t)i, sizes[i]);
+            fillbuf(ptrs[i], (ubyte_t)i, sizes[i]);
         }
     }
 
@@ -244,11 +244,11 @@ static void test_alloc(void) {
     for (int i = 0; i < BLOCKS; i++) {
         if (!ptrs[i]) continue;
 
-        byte_t* p = (byte_t*)ptrs[i];
+        ubyte_t* p = (ubyte_t*)ptrs[i];
         bool valid = true;
 
         for (usize_t j = 0; j < sizes[i]; j++) {
-            if (p[j] != (byte_t)i) {
+            if (p[j] != (ubyte_t)i) {
                 valid = false;
                 break;
             }
@@ -266,7 +266,7 @@ static void test_alloc(void) {
     TEST("Reverse allocation cleanup", true);
 
     // Zero allocation test
-    byte_t* zero = (byte_t*)zalloc(128);
+    ubyte_t* zero = (ubyte_t*)zalloc(128);
     TEST("Zero allocation", zero != PNULL);
 
     if (zero) {
@@ -284,17 +284,17 @@ static void test_alloc(void) {
     }
 
     // Reallocation data preservation
-    byte_t* r = (byte_t*)alloc(64);
+    ubyte_t* r = (ubyte_t*)alloc(64);
 
     TEST("Initial realloc allocation", r != PNULL);
 
     if (r) {
         for (int i = 0; i < 64; i++) {
-            r[i] = (byte_t)(i + 1);
+            r[i] = (ubyte_t)(i + 1);
         }
 
         // Grow
-        byte_t* next = (byte_t*)ralloc(r, 256);
+        ubyte_t* next = (ubyte_t*)ralloc(r, 256);
         TEST("Reallocation grow", next != PNULL);
 
         if (next) {
@@ -302,7 +302,7 @@ static void test_alloc(void) {
             bool preserved = true;
 
             for (int i = 0; i < 64; i++) {
-                if (r[i] != (byte_t)(i + 1)) {
+                if (r[i] != (ubyte_t)(i + 1)) {
                     preserved = false;
                     break;
                 }
@@ -310,7 +310,7 @@ static void test_alloc(void) {
             TEST("Data preserved after grow", preserved);
 
             // Shrink
-            next = (byte_t*)ralloc(r, 32);
+            next = (ubyte_t*)ralloc(r, 32);
             TEST("Reallocation shrink", next != PNULL);
 
             if (next) {
@@ -319,7 +319,7 @@ static void test_alloc(void) {
                 preserved = true;
 
                 for (int i = 0; i < 32; i++) {
-                    if (r[i] != (byte_t)(i + 1)) {
+                    if (r[i] != (ubyte_t)(i + 1)) {
                         preserved = false;
                         break;
                     }
@@ -334,13 +334,13 @@ static void test_alloc(void) {
     }
 
     // Zeroed reallocation
-    r = (byte_t*)zalloc(32);
+    r = (ubyte_t*)zalloc(32);
     TEST("Initial zeroed realloc allocation", r != PNULL);
 
     if (r) {
         fillbuf(r, 0x55, 32);
 
-        byte_t* next = (byte_t*)rzalloc(r, 64);
+        ubyte_t* next = (ubyte_t*)rzalloc(r, 64);
         TEST("Zeroed reallocation grow", next != PNULL);
 
         if (next) {
@@ -376,7 +376,7 @@ static void test_alloc(void) {
     }
 
     // Reallocation stress
-    r = (byte_t*)alloc(16);
+    r = (ubyte_t*)alloc(16);
     TEST("Stress realloc initial allocation", r != PNULL);
 
     if (r) {
@@ -384,7 +384,7 @@ static void test_alloc(void) {
 
         for (int i = 0; i < ITERATIONS; i++) {
             usize_t size = (i % 64) + 1;
-            byte_t* next = (byte_t*)ralloc(r, size);
+            ubyte_t* next = (ubyte_t*)ralloc(r, size);
 
             if (!next) {
                 stress_ok = false;
@@ -392,11 +392,45 @@ static void test_alloc(void) {
             }
 
             r = next;
-            fillbuf(r, (byte_t)i, size);
+            fillbuf(r, (ubyte_t)i, size);
         }
 
         TEST("Reallocation stress", stress_ok);
         dealloc(r);
+    }
+
+	// Linked allocations
+    void* parent = alloc(64);
+    void* child = alloc(32);
+
+    TEST("Link parent allocation", parent != PNULL);
+    TEST("Link child allocation", child != PNULL);
+
+    if (parent && child) {
+        fillbuf(parent, 0xAA, 64);
+        fillbuf(child, 0xBB, 32);
+        linkalloc(child, parent);
+
+        bool parent_valid = true;
+        bool child_valid = true;
+
+        for (int i = 0; i < 64; i++) {
+            if (((ubyte_t*)parent)[i] != 0xAA) {parent_valid = false; break;}
+        }
+        for (int i = 0; i < 32; i++) {
+            if (((ubyte_t*)child)[i] != 0xBB) {child_valid = false; break;}
+        }
+
+        TEST("Parent data integrity", parent_valid);
+        TEST("Child data integrity", child_valid);
+
+        // Parent deallocation should release child too.
+        dealloc(parent);
+
+        TEST("Parent linked deallocation", !isallocated(parent) && !isallocated(child));
+    } else {
+        if (parent) dealloc(parent);
+        if (child) dealloc(child);
     }
 
     fprint("\nALLOC RESULTS: %d passed, %d failed\n", passed, failed);

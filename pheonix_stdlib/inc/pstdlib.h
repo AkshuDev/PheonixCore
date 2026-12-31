@@ -311,10 +311,28 @@ location.
 __IFN uoff_t findbyte(const void* search_area, byte_t byte, usize_t size);
 
 /*
+Link Alloc :
+Link two allocations together
+
+NOTE: This function is guarenteed to work (based on logic), because upon any failure/corruption the function will abort
+
+NOTE: `link` argument allows you to connect the current allocation if allocated to the `link` allocation's linking chain. (In simple words, `link` acts as a way to describe "parent allocation")
+Incase of linking, the allocations are connected in the following manner :
+`link <-> [previous links if present] <-> allocation (return value)`
+*/
+__IFN void linkalloc(void* ptr, void* link);
+
+/*
 Extended Memory Alloc :
 Allocate Memory on the Heap, Can provide type of memory, such as Exec
+
+NOTE: `link` argument allows you to connect the current allocation if allocated to the `link` allocation's linking chain. (In simple words, `link` acts as a way to describe "parent allocation")
+Incase of linking, the allocations are connected in the following manner :
+`link <-> [previous links if present] <-> allocation (return value)`
+
+NOTE: `auto_free` argument makes the allocation automatically deallocated upon exit if not already deallocated
 */
-__IFN void* exalloc(usize_t size, uint_t type, void* link, bool auto_free); 
+__IFN void* exalloc(usize_t size, uint_t type, void* link, bool auto_free);
 
 /*
 Memory Alloc -
@@ -324,6 +342,7 @@ __IFN void* alloc(usize_t size);
 
 /* De Alloc -
 Deallocate the heap Allocated Memory
+If the allocation contains a linking chain, it will also deallocate the linked allocations within the chain
 */
 __IFN void dealloc(void* ptr);
 
@@ -344,6 +363,14 @@ Zeroed Re Memory Allocation -
 Reallocate Zeroed Memory on the heap with type Read/Write
 */
 __IFN void* rzalloc(void* ptr, usize_t size);
+
+/*
+Is Allocated -
+Returns true if `ptr` is allocated, else false
+
+NOTE: This function will NOT work for any pointer allocated from non-pstdlib allocators or `exalloc` function (if its auto-free is not enabled)
+*/
+__IFN bool isallocated(void* ptr);
 
 /*
 Align Pointer: Aligns a pointer 
