@@ -31,7 +31,7 @@ struct __attribute__((aligned(16))) PHM_Hdr {
 
     usize_t auto_free_idx; // Auto free idx (if auto_free == true)
     struct PHM_Hdr* next; // Next linked allocation
-	struct PHM_Hdr* last; // The last (ending) linked allocation
+	struct PHM_Hdr* last; // The last (ending) linked allocation (ONLY SET IF HDR IS THE ROOT)
 	struct PHM_Hdr* prev; // Previous linked allocation
 	struct PHM_Hdr* root; // Root linked allocation
 
@@ -54,7 +54,7 @@ struct __attribute__((aligned(16))) PEHdlr {
 };
 
 // Forward declaration of static functions
-static void _dealloc(void* ptr, struct PHM_Hdr* hdr, bool append_to_free_list, bool remove_from_auto_free);
+static void _dealloc(void* ptr, struct PHM_Hdr* hdr, bool unlink, bool append_to_free_list, bool remove_from_auto_free);
 
 // Internal Functions
 static void __attribute__((noreturn)) __plib_abort_werror(const char* reason) {
@@ -226,11 +226,11 @@ __IFN void __plib_deinitialize(void) {
 			if (!__plib_exalloc_ptrs[i]) continue;
 			
 			struct PHM_Hdr* hdr = (struct PHM_Hdr*)((u8*)__plib_exalloc_ptrs[i] - sizeof(struct PHM_Hdr));
-            _dealloc(__plib_exalloc_ptrs[i], hdr, false, false);
+            _dealloc(__plib_exalloc_ptrs[i], hdr, true, false, false);
         }
         
 		struct PHM_Hdr* hdr = (struct PHM_Hdr*)((u8*)__plib_exalloc_ptrs - sizeof(struct PHM_Hdr));
-        _dealloc(__plib_exalloc_ptrs, hdr, false, false);
+        _dealloc(__plib_exalloc_ptrs, hdr, true, false, false);
 		__plib_exalloc_ptrs = PNULL;
     }
 	__plib_exalloc_count = 0;
@@ -238,7 +238,7 @@ __IFN void __plib_deinitialize(void) {
 
 	if (__plib_exalloc_free_stack) {
 		struct PHM_Hdr* hdr = (struct PHM_Hdr*)((u8*)__plib_exalloc_free_stack - sizeof(struct PHM_Hdr));
-        _dealloc(__plib_exalloc_free_stack, hdr, false, false);
+        _dealloc(__plib_exalloc_free_stack, hdr, true, false, false);
 		__plib_exalloc_free_stack = PNULL;
 	}
 	__plib_exalloc_free_count = 0;
@@ -250,7 +250,7 @@ __IFN void __plib_deinitialize(void) {
 			hdlr = hdlr->next;
 
 			struct PHM_Hdr* hdr = (struct PHM_Hdr*)((u8*)to_free - sizeof(struct PHM_Hdr));
-        	_dealloc(to_free, hdr, false, false);
+        	_dealloc(to_free, hdr, true, false, false);
 		}
 
 		__plib_exit_handlers = PNULL;
@@ -258,7 +258,7 @@ __IFN void __plib_deinitialize(void) {
 
 	if (__plib_env_vars) {
 		struct PHM_Hdr* hdr = (struct PHM_Hdr*)((u8*)__plib_env_vars - sizeof(struct PHM_Hdr));
-        _dealloc(__plib_env_vars, hdr, false, false);
+        _dealloc(__plib_env_vars, hdr, true, false, false);
 		__plib_env_vars = PNULL;
 	}
 	__plib_env_count = 0;
@@ -281,26 +281,59 @@ __IFN uoff_t findbyte(const void* search_area, byte_t byte, usize_t size) {
 
 static void _linkalloc(struct PHM_Hdr* hdr, void* link) {
 	struct PHM_Hdr* lhdr = (struct PHM_Hdr*)((u8*)link - sizeof(struct PHM_Hdr));
+	if (hdr == lhdr) __plib_abort_werror("(in function linkalloc) Cannot link an allocation to itself!");
+
 	if (lhdr->magic != __PHM_HDR_MAGIC__) __plib_abort_werror("(in function linkalloc) Provided link pointer is corrupt/invalid!");
 	if (!(lhdr->flags & __PHM_HDR_FLAG_ALLOCATED__)) __plib_abort_werror("(in function linkalloc) Provided link pointer is corrupt/invalid!");
-	if ((lhdr->next && !lhdr->last) || (!lhdr->next && lhdr->last) || !lhdr->root) __plib_abort_werror("(in function linkalloc) Provided link pointer is corrupt/invalid!");
+	if (!lhdr->root) __plib_abort_werror("(in function linkalloc) Provided link pointer is corrupt/invalid!");
 
-	if (lhdr->last) {
-		struct PHM_Hdr* llhdr = (struct PHM_Hdr*)((u8*)lhdr->last - sizeof(struct PHM_Hdr));
+	struct PHM_Hdr* rhdr = lhdr->root;
+	if (rhdr != lhdr) {
+		if (rhdr->magic != __PHM_HDR_MAGIC__) __plib_abort_werror("(in function linkalloc) Provided link pointer's link chain is corrupt/invalid!");
+		if (!(rhdr->flags & __PHM_HDR_FLAG_ALLOCATED__)) __plib_abort_werror("(in function linkalloc) Provided link pointer's link chain is corrupt/invalid!");
+		if (!rhdr->last || !rhdr->next || rhdr->root != rhdr) __plib_abort_werror("(in function linkalloc) Provided link pointer's link chain is corrupt/invalid!");
+	}
+
+	if (hdr->root == rhdr) __plib_abort_werror("(in function linkalloc) Cannot link an allocation to its own chain!");
+
+	struct PHM_Hdr* hhdr = hdr->root;
+	if (hhdr->magic != __PHM_HDR_MAGIC__) __plib_abort_werror("(in function linkalloc) Provided pointer's link chain is corrupt/invalid!");
+	if (!(hhdr->flags & __PHM_HDR_FLAG_ALLOCATED__)) __plib_abort_werror("(in function linkalloc) Provided pointer's link chain is corrupt/invalid!");
+	if (hhdr->root != hhdr) __plib_abort_werror("(in function linkalloc) Provided pointer's link chain is corrupt/invalid!");
+
+	if (rhdr->last) {
+		struct PHM_Hdr* llhdr = rhdr->last;
 		if (llhdr->magic != __PHM_HDR_MAGIC__) __plib_abort_werror("(in function linkalloc) Provided link pointer's last linked allocation is corrupt/invalid!");
 		if (!(llhdr->flags & __PHM_HDR_FLAG_ALLOCATED__)) __plib_abort_werror("(in function linkalloc) Provided link pointer's last linked allocation is corrupt/invalid!");
-		if ((llhdr->next && !llhdr->last) || (!llhdr->next && lhdr->last) || llhdr->root != lhdr->root) __plib_abort_werror("(in function linkalloc) Provided link pointerls last linked allocation is corrupt/invalid!");
+		if (llhdr->next || llhdr->root != rhdr) __plib_abort_werror("(in function linkalloc) Provided link pointer's last linked allocation is corrupt/invalid!");
 
-		llhdr->next = hdr;
-		hdr->prev = llhdr;
-		hdr->root = llhdr->root;
-
-		lhdr->last = hdr->last ? hdr->last : hdr;
+		llhdr->next = hhdr;
+		hhdr->prev = llhdr;
+		hhdr->root = rhdr;
+		rhdr->last = hhdr->last ? hhdr->last : hhdr;
 	} else {
-		lhdr->next = hdr;
-		lhdr->last = hdr->last ? hdr->last : hdr;
-		hdr->root = lhdr;
-		hdr->prev = lhdr;
+		// If it doesn't have a last that means the root is lhdr itself
+		lhdr->next = hhdr;
+		hhdr->prev = lhdr;
+		hhdr->root = lhdr;
+		lhdr->last = hhdr->last ? hhdr->last : hhdr;
+	}
+
+	if (!hhdr->next || !hhdr->last) { // Fix pointer if broken + skip children root update
+		if (hhdr->next || hhdr->last) __plib_abort_werror("(in function linkalloc) Provided pointer is corrupt/invalid!");
+		return;
+	} 
+
+	struct PHM_Hdr* chdr = hhdr->next;
+	while (chdr) {
+		if (chdr->magic != __PHM_HDR_MAGIC__) __plib_abort_werror("(in function linkalloc) Provided pointer's link chain is corrupt/invalid!");
+		if (!(chdr->flags & __PHM_HDR_FLAG_ALLOCATED__)) __plib_abort_werror("(in function linkalloc) Provided pointer's link chain is corrupt/invalid!");
+
+		if (chdr->root == hhdr->root) __plib_abort_werror("(in function linkalloc) Provided pointer's link chain is recursive!");
+		
+		chdr->root = hhdr->root;
+		chdr->last = PNULL; // Fix pointer chain if possible
+		chdr = chdr->next;
 	}
 }
 
@@ -308,9 +341,55 @@ __IFN void linkalloc(void* ptr, void* link) {
 	struct PHM_Hdr* hdr = (struct PHM_Hdr*)((u8*)ptr - sizeof(struct PHM_Hdr));
 	if (hdr->magic != __PHM_HDR_MAGIC__) __plib_abort_werror("(in function linkalloc) Provided pointer is corrupt/invalid!");
 	if (!(hdr->flags & __PHM_HDR_FLAG_ALLOCATED__)) __plib_abort_werror("(in function linkalloc) Provided pointer is corrupt/invalid!");
-	if ((hdr->next && !hdr->last) || (!hdr->next && hdr->last) || !hdr->root) __plib_abort_werror("(in function linkalloc) Provided pointer is corrupt/invalid!");
-
+	if (!hdr->root) __plib_abort_werror("(in function linkalloc) Provided pointer is corrupt/invalid!");
+	
 	_linkalloc(hdr, link);
+}
+
+static void _unlinkalloc(struct PHM_Hdr* hdr) {
+	struct PHM_Hdr* rhdr = hdr->root;
+	if (rhdr == hdr) return; // No chain to unlink from
+
+	if (rhdr->magic != __PHM_HDR_MAGIC__) __plib_abort_werror("(in function unlinkalloc) Provided pointer's link chain is corrupt/invalid!");
+	if (!(rhdr->flags & __PHM_HDR_FLAG_ALLOCATED__)) __plib_abort_werror("(in function unlinkalloc) Provided pointer's link chain is corrupt/invalid!");
+	if (!rhdr->last || !rhdr->next || rhdr->root != rhdr) __plib_abort_werror("(in function unlinkalloc) Provided pointer's link chain is corrupt/invalid!");
+
+	struct PHM_Hdr* lhdr = hdr->prev;
+	if (!lhdr) __plib_abort_werror("(in function unlinkalloc) Provided pointer's link chain is corrupt/invalid!");
+	if (lhdr == hdr) __plib_abort_werror("(in function unlinkalloc) Provided pointer's link chain is recursive!");
+
+	if (lhdr->magic != __PHM_HDR_MAGIC__) __plib_abort_werror("(in function unlinkalloc) Provided pointer's link chain is corrupt/invalid!");
+	if (!(lhdr->flags & __PHM_HDR_FLAG_ALLOCATED__)) __plib_abort_werror("(in function unlinkalloc) Provided pointer's link chain is corrupt/invalid!");
+	if (lhdr->root != rhdr) __plib_abort_werror("(in function unlinkalloc) Provided pointer's link chain is corrupt/invalid!");
+	if (lhdr->next != hdr) __plib_abort_werror("(in function unlinkalloc) Provided pointer's link chain is corrupt/invalid!");
+	
+	lhdr->next = PNULL;
+	rhdr->last = (lhdr == rhdr) ? PNULL : lhdr;
+
+	struct PHM_Hdr* chdr = hdr->next;
+	while (chdr) {
+		if (chdr->magic != __PHM_HDR_MAGIC__) __plib_abort_werror("(in function linkalloc) Provided pointer's link chain is corrupt/invalid!");
+		if (!(chdr->flags & __PHM_HDR_FLAG_ALLOCATED__)) __plib_abort_werror("(in function linkalloc) Provided pointer's link chain is corrupt/invalid!");
+		if (chdr->root == hdr) __plib_abort_werror("(in function linkalloc) Provided pointer's link chain is recursive!");
+		
+		chdr->root = hdr;
+		chdr->last = PNULL; // Fix pointer chain if possible
+		
+		if (!chdr->next) break;
+		chdr = chdr->next;
+	}
+
+	hdr->root = hdr;
+	hdr->last = chdr; // Break statement in loop ensures chdr stays the last connected child
+}
+
+__IFN void unlinkalloc(void* ptr) {
+	struct PHM_Hdr* hdr = (struct PHM_Hdr*)((u8*)ptr - sizeof(struct PHM_Hdr));
+	if (hdr->magic != __PHM_HDR_MAGIC__) __plib_abort_werror("(in function unlinkalloc) Provided pointer is corrupt/invalid!");
+	if (!(hdr->flags & __PHM_HDR_FLAG_ALLOCATED__)) __plib_abort_werror("(in function unlinkalloc) Provided pointer is corrupt/invalid!");
+	if (!hdr->root) __plib_abort_werror("(in function unlinkalloc) Provided pointer is corrupt/invalid!");
+
+	_unlinkalloc(hdr);
 }
 
 __IFN void* exalloc(usize_t size, uint_t type, void* link, bool auto_free) {
@@ -421,13 +500,15 @@ __IFN void* alloc(usize_t size) {
     return exalloc(size, ALLOC_MEMTYPE_READ | ALLOC_MEMTYPE_WRITE, PNULL, true);
 }
 
-static void _dealloc(void* ptr, struct PHM_Hdr* hdr, bool append_to_free_list, bool remove_from_auto_free) {
+static void _dealloc(void* ptr, struct PHM_Hdr* hdr, bool unlink, bool append_to_free_list, bool remove_from_auto_free) {
     if (!hdr) return;
 
 	if (hdr->magic != __PHM_HDR_MAGIC__) __plib_abort_werror("(in function dealloc) Provided pointer is corrupt/invalid!");
     if (!(hdr->flags & __PHM_HDR_FLAG_ALLOCATED__)) __plib_abort_werror("(in function dealloc) Provided pointer is corrupt/invalid!");
 
-	if (hdr->next) _dealloc((void*)((u8*)hdr->next + sizeof(struct PHM_Hdr)), hdr->next, append_to_free_list, remove_from_auto_free);
+	if (unlink) _unlinkalloc(hdr); // unlink allocation from chain
+
+	if (hdr->next) _dealloc((void*)((u8*)hdr->next + sizeof(struct PHM_Hdr)), hdr->next, false, append_to_free_list, remove_from_auto_free);
     if (hdr->flags & __PHM_HDR_FLAG_AUTO_FREE__) {
         // Add a free slot
         if (hdr->auto_free_idx < __plib_exalloc_count && __plib_exalloc_ptrs[hdr->auto_free_idx] == ptr) {
@@ -464,7 +545,7 @@ __IFN void dealloc(void* ptr) {
 	if (!ptr) return;
 
 	struct PHM_Hdr* hdr = (struct PHM_Hdr*)((u8*)ptr - sizeof(struct PHM_Hdr));
-    _dealloc(ptr, hdr, true, true);
+    _dealloc(ptr, hdr, true, true, true);
 }
 
 __IFN void* zalloc(usize_t size) {

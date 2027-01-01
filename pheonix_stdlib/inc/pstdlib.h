@@ -314,13 +314,26 @@ __IFN uoff_t findbyte(const void* search_area, byte_t byte, usize_t size);
 Link Alloc :
 Link two allocations together
 
+NOTE: Even if `ptr` is not a Root-Allocation then it WILL link the the entire allocation INCULDING the Root-Allocation. If you want to only link from that node, first unlink the node from its previous chain.
+NOTE: `link` argument allows you to connect `ptr` to the `link` allocation's linking chain. (In simple words, `link` acts as a way to describe "parent allocation")
 NOTE: This function is guarenteed to work (based on logic), because upon any failure/corruption the function will abort
 
-NOTE: `link` argument allows you to connect the current allocation if allocated to the `link` allocation's linking chain. (In simple words, `link` acts as a way to describe "parent allocation")
-Incase of linking, the allocations are connected in the following manner :
-`link <-> [previous links if present] <-> allocation (return value)`
+The allocations are connected in the following manner :
+`link <-> [previous links if present] <-> ptr`
 */
 __IFN void linkalloc(void* ptr, void* link);
+
+/*
+Un-Link Alloc :
+Unlinks an allocation along with its chain from its parent chain
+
+NOTE: This function is guarenteed to work (based on logic), because upon any failure/corruption the function will abort
+
+The chain is unlinked in the following manner :
+`link <-> [previous links if present] </> ptr <-> [next links if present]`
+Unlinking happens at `</>`
+*/
+__IFN void unlinkalloc(void* ptr);
 
 /*
 Extended Memory Alloc :
