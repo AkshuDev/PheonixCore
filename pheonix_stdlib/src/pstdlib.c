@@ -295,10 +295,10 @@ static void _linkalloc(struct PHM_Hdr* hdr, void* link) {
 		hdr->prev = llhdr;
 		hdr->root = llhdr->root;
 
-		lhdr->last = hdr;
+		lhdr->last = hdr->last ? hdr->last : hdr;
 	} else {
 		lhdr->next = hdr;
-		lhdr->last = hdr;
+		lhdr->last = hdr->last ? hdr->last : hdr;
 		hdr->root = lhdr;
 		hdr->prev = lhdr;
 	}
