@@ -11,6 +11,18 @@
             "cStandard": "c23",
             "cppStandard": "gnu++17",
             "intelliSenseMode": "linux-gcc-x64"
+        },
+		{
+            "name": "Freestanding",
+            "includePath": [
+                "${workspaceFolder}/**",
+                "${workspaceFolder}/pheonix_stdlib/**"
+            ],
+            "defines": ["__FREESTANDING"],
+            "compilerPath": "/usr/bin/gcc",
+            "cStandard": "c23",
+            "cppStandard": "gnu++17",
+            "intelliSenseMode": "linux-gcc-x64"
         }
     ],
     "version": 4

@@ -5,15 +5,13 @@
 #include <pio.h>
 #include <pmaths.h>
 
-#if defined(__linux__)
+#if __POS__ == __POS_linux__
     #include <sys/mman.h>
-#elif defined(_WIN32)
+#elif __POS__ == __POS_windows__
 	#include <windows.h>
 	#include <sysinfoapi.h>
     #include <memoryapi.h>
     #include <winnt.h>
-#else
-	#error Unsupported platform
 #endif
 
 // Internal structures and macros
@@ -77,11 +75,25 @@ static usize_t __plib_exalloc_free_count = 0;
 
 static struct PEHdlr* __plib_exit_handlers = PNULL;
 
+#if defined(__FREESTANDING)
+
+static PEnvironment __plib_environment = {0};
+
+__IFN void __plib_set_environment(PEnvironment env) {
+	__plib_environment = env;
+}
+
+__IFN PEnvironment __plib_get_environment(void) {
+	return __plib_environment;
+}
+
+#endif
+
 __IFN llong_t __plib_syscall(int id, ...) {
     llong_t ret = 0;
     llong_t args[6] = {0};
 
-	#if defined(_WIN32)
+	#if __POS__ == __POS_windows__ || __POS__ == __POS_unknown__
 		(void)args;
 		return -1;
 	#endif
@@ -91,8 +103,8 @@ __IFN llong_t __plib_syscall(int id, ...) {
     for (int i = 0; i < 6; i++) args[i] = va_arg(ap, llong_t);
     end_va(ap);
 
-	#if __PARCH__ == x86_64
-		#if defined(__linux__) || defined(__unix__)
+	#if __PARCH__ == __PARCH_x86_64__
+		#if __POS__ == __POS_linux__ || defined(__unix__)
 			long raw;
 
 			register long r10 asm("r10") = (long)args[3];
@@ -108,8 +120,8 @@ __IFN llong_t __plib_syscall(int id, ...) {
 
 			ret = (llong_t)raw;
 		#endif
-	#elif __PARCH__ == x86
-		#if defined(__linux__) || defined(__unix__)
+	#elif __PARCH__ == __PARCH_x86__
+		#if __POS__ == __POS_linux__ || defined(__unix__)
 			int raw;
 
 			register int ebx asm("ebx") = (int)args[0];
@@ -128,7 +140,7 @@ __IFN llong_t __plib_syscall(int id, ...) {
 
 			ret = (llong_t)raw;
 		#endif
-	#elif __PARCH__ == arm64
+	#elif __PARCH__ == __PARCH_arm64__
 		register long x0 asm("x0") = (long)args[0];
 		register long x1 asm("x1") = (long)args[1];
 		register long x2 asm("x2") = (long)args[2];
@@ -145,7 +157,7 @@ __IFN llong_t __plib_syscall(int id, ...) {
 		);
 
 		ret = (llong_t)x0;
-	#elif __PARCH__ == arm32
+	#elif __PARCH__ == __PARCH_arm32__
 		register long r0 asm("r0") = (long)args[0];
 		register long r1 asm("r1") = (long)args[1];
 		register long r2 asm("r2") = (long)args[2];
@@ -173,7 +185,7 @@ __IFN void __plib_reset_env(char** envp, usize_t envp_count) {
 	__plib_env_count = 0;
 	__plib_env_vars = PNULL;
 
-	#if defined(_WIN32)
+	#if __POS__ == __POS_windows__
 		(void)envp_count;
 		char* block = (char*)envp;
 
@@ -392,13 +404,13 @@ __IFN void unlinkalloc(void* ptr) {
 	_unlinkalloc(hdr);
 }
 
-__IFN void* exalloc(usize_t size, uint_t type, void* link, bool auto_free) {
+__IFN void* exalloc(usize_t size, PAllocMemoryTypes type, void* link, bool auto_free) {
 	if (size < 1) return PNULL;
 
     void* ptr = PNULL;
     uint_t prot = 0;
 
-    #if defined(__linux__)
+    #if __POS__ == __POS_linux__
         if (type & ALLOC_MEMTYPE_EXEC)
             prot |= PROT_EXEC;
         if (type & ALLOC_MEMTYPE_NONE)
@@ -408,13 +420,13 @@ __IFN void* exalloc(usize_t size, uint_t type, void* link, bool auto_free) {
         if (type & ALLOC_MEMTYPE_WRITE)
             prot |= PROT_WRITE;
         
-		#if __PARCH__ == x86_64
+		#if __PARCH__ == __PARCH_x86_64__
 			ptr = (void*)(uptr_t)__plib_syscall(0x9, PNULL, (llong_t)(size + sizeof(struct PHM_Hdr)), (llong_t)prot, (llong_t)(MAP_PRIVATE | MAP_ANONYMOUS), -1LL, 0LL);
-		#elif __PARCH__ == x86
+		#elif __PARCH__ == __PARCH_x86__
 			ptr = (void*)(uptr_t)__plib_syscall(0xC0, PNULL, (llong_t)(size + sizeof(struct PHM_Hdr)), (llong_t)prot, (llong_t)(MAP_PRIVATE | MAP_ANONYMOUS), -1LL, 0LL);
-		#elif __PARCH__ == arm32
+		#elif __PARCH__ == __PARCH_arm32__
 			ptr = (void*)(uptr_t)__plib_syscall(0xC0, PNULL, (llong_t)(size + sizeof(struct PHM_Hdr)), (llong_t)prot, (llong_t)(MAP_PRIVATE | MAP_ANONYMOUS), -1LL, 0LL);
-		#elif __PARCH__ == arm64
+		#elif __PARCH__ == __PARCH_arm64__
 			ptr = (void*)(uptr_t)__plib_syscall(0xDE, PNULL, (llong_t)(size + sizeof(struct PHM_Hdr)), (llong_t)prot, (llong_t)(MAP_PRIVATE | MAP_ANONYMOUS), -1LL, 0LL);
 		#else
 			#error Unsupported architecture
@@ -423,7 +435,7 @@ __IFN void* exalloc(usize_t size, uint_t type, void* link, bool auto_free) {
         if (ptr == MAP_FAILED) {
             ptr = PNULL;
         }
-    #elif defined(_WIN32)
+    #elif __POS__ == __POS_windows__
         if ((type & ALLOC_MEMTYPE_EXEC) && (type & ALLOC_MEMTYPE_READ) && (type & ALLOC_MEMTYPE_WRITE))
             prot = PAGE_EXECUTE_READWRITE;
         else if ((type & ALLOC_MEMTYPE_EXEC) && (type & ALLOC_MEMTYPE_READ))
@@ -440,10 +452,11 @@ __IFN void* exalloc(usize_t size, uint_t type, void* link, bool auto_free) {
             prot = PAGE_NOACCESS;
 
         ptr = VirtualAlloc(PNULL, size + sizeof(struct PHM_Hdr), MEM_COMMIT | MEM_RESERVE, prot);
-	// #elif defined(__AOS__)
-	// 	ptr = PNULL; // Not yet implemented
     #else
-		#error Unsupported platform
+		(void)prot;
+
+		if (!__plib_environment.allocate_memory) return PNULL;
+		ptr = __plib_environment.allocate_memory(size + sizeof(struct PHM_Hdr), type);
     #endif
     
     if (!ptr) return PNULL;
@@ -521,23 +534,26 @@ static void _dealloc(void* ptr, struct PHM_Hdr* hdr, bool unlink, bool append_to
     usize_t size = hdr->size + sizeof(struct PHM_Hdr);
     fillbuf(hdr, 0, sizeof(struct PHM_Hdr)); // Invalidate
 
-    #if defined(__linux__)
-		#if __PARCH__ == x86_64
+    #if __POS__ == __POS_linux__
+		#if __PARCH__ == __PARCH_x86_64__
 			(void)__plib_syscall(0x0B, (llong_t)(uptr_t)hdr, (llong_t)size, 0, 0, 0, 0);
-		#elif __PARCH__ == x86
+		#elif __PARCH__ == __PARCH_x86__
 			(void)__plib_syscall(0x5B, (llong_t)(uptr_t)hdr, (llong_t)size, 0, 0, 0, 0);
-		#elif __PARCH__ == arm32
+		#elif __PARCH__ == __PARCH_arm32__
 			(void)__plib_syscall(0x5B, (llong_t)(uptr_t)hdr, (llong_t)size, 0, 0, 0, 0);
-		#elif __PARCH__ == arm64
+		#elif __PARCH__ == __PARCH_arm64__
 			(void)__plib_syscall(0xD7, (llong_t)(uptr_t)hdr, (llong_t)size, 0, 0, 0, 0);
 		#else
 			#error Unsupported architecture
 		#endif
 
-    #elif defined(_WIN32)
+    #elif __POS__ == __POS_windows__
         VirtualFree((void* )hdr, size, MEM_RELEASE);
 	#else
-		#error Unsupported platform
+		(void)size;
+
+		if (!__plib_environment.deallocate_memory) __plib_abort_werror("(in function dealloc) Under freestanding environment, there is no deallocate function! (Killed the program to prevent leaking memory)");
+		__plib_environment.deallocate_memory(hdr);
     #endif
 }
 
@@ -833,7 +849,7 @@ __IFN char* retenv(const char* name) {
     if (!__plib_env_vars || !name) return PNULL;
 
     usize_t len = strlen(name);
-    for (size_t i = 0; i < __plib_env_count; i++) {
+    for (usize_t i = 0; i < __plib_env_count; i++) {
         char* e = __plib_env_vars[i];
         if (!e) continue;
 
@@ -1317,7 +1333,7 @@ __IFN bool to_upper(char* s){
 }
 
 __IFN timestamp_t time_unix(void) {
-	#if defined(_WIN32)
+	#if __POS__ == __POS_windows__
 		SYSTEMTIME t;
 		FILETIME ft;
 
@@ -1329,7 +1345,7 @@ __IFN timestamp_t time_unix(void) {
     	ticks.HighPart = ft.dwHighDateTime;
 
 		return (timestamp_t)((ticks.QuadPart / 10000000ULL) - TIME_UNIX_EPOCH);
-	#elif defined(__linux__)
+	#elif __POS__ == __POS_linux__
 		struct timespec {
          	long int tv_sec;// seconds
             long tv_nsec; // nanoseconds
@@ -1337,13 +1353,13 @@ __IFN timestamp_t time_unix(void) {
 
 		struct timespec ts;
 
-		#if __PARCH__ == x86_64
+		#if __PARCH__ == __PARCH_x86_64__
             if (__plib_syscall(228, 0LL, (llong_t)(uptr_t)&ts, 0, 0, 0, 0) < 0) return 0;
-        #elif __PARCH__ == x86
+        #elif __PARCH__ == __PARCH_x86__
             if (__plib_syscall(265, 0LL, (llong_t)(uptr_t)&ts, 0, 0, 0, 0) < 0) return 0;
-        #elif __PARCH__ == arm32
+        #elif __PARCH__ == __PARCH_arm32__
             if (__plib_syscall(263, 0LL, (llong_t)(uptr_t)&ts, 0, 0, 0, 0) < 0) return 0;
-        #elif __PARCH__ == arm64
+        #elif __PARCH__ == __PARCH_arm64__
             if (__plib_syscall(113, 0LL, (llong_t)(uptr_t)&ts, 0, 0, 0, 0) < 0) return 0;
 		#else
 			#error Unsupported architecture
@@ -1351,12 +1367,13 @@ __IFN timestamp_t time_unix(void) {
 
 		return (timestamp_t)ts.tv_sec;
 	#else
-		#error Unsupported platform
+		if (!__plib_environment.get_timestamp) return (timestamp_t)0;
+		return __plib_environment.get_timestamp();
 	#endif
 }
 
 __IFN nstime_t time_ns(void) {
-	#if defined(_WIN32)
+	#if __POS__ == __POS_windows__
 		LARGE_INTEGER t;
 		LARGE_INTEGER f;
 		if (!QueryPerformanceCounter(&t)) return 0;
@@ -1368,20 +1385,20 @@ __IFN nstime_t time_ns(void) {
     	u64 remainder = ticks % freq;
 
 		return (nstime_t)((seconds * 1000000000ULL) + ((remainder * 1000000000ULL) / freq));
-	#elif defined(__linux__)
+	#elif __POS__ == __POS_linux__
 		struct timespec {
          	long int tv_sec;// seconds
             long tv_nsec; // nanoseconds
         };
 
 		struct timespec ts = {0};
-		#if __PARCH__ == x86_64
+		#if __PARCH__ == __PARCH_x86_64__
             if (__plib_syscall(228, 1LL, (llong_t)(uptr_t)&ts, 0, 0, 0, 0) < 0) return 0;
-        #elif __PARCH__ == x86
+        #elif __PARCH__ == __PARCH_x86__
             if (__plib_syscall(265, 1LL, (llong_t)(uptr_t)&ts, 0, 0, 0, 0) < 0) return 0;
-        #elif __PARCH__ == arm32
+        #elif __PARCH__ == __PARCH_arm32__
             if (__plib_syscall(263, 1LL, (llong_t)(uptr_t)&ts, 0, 0, 0, 0) < 0) return 0;
-        #elif __PARCH__ == arm64
+        #elif __PARCH__ == __PARCH_arm64__
             if (__plib_syscall(113, 1LL, (llong_t)(uptr_t)&ts, 0, 0, 0, 0) < 0) return 0;
 		#else
 			#error Unsupported architecture
@@ -1389,7 +1406,8 @@ __IFN nstime_t time_ns(void) {
 
 		return (nstime_t)((ts.tv_sec * 1000000000LL) + ts.tv_nsec);
 	#else
-		#error Unsupported platform
+		if (!__plib_environment.get_time_ns) return (nstime_t)0;
+		return __plib_environment.get_time_ns();
 	#endif
 }
 
@@ -1402,27 +1420,27 @@ __IFN mstime_t time_ms(void) {
 }
 
 __IFN stime_t time_s(void) {
-	#if defined(_WIN32)
+	#if __POS__ == __POS_windows__
 		LARGE_INTEGER t;
 		LARGE_INTEGER f;
 		if (!QueryPerformanceCounter(&t)) return 0;
 		if (!QueryPerformanceFrequency(&f)) return 0;
 
 		return (stime_t)(t.QuadPart / f.QuadPart);
-	#elif defined(__linux__)
+	#elif __POS__ == __POS_linux__
 		struct timespec {
          	long int tv_sec;// seconds
             long tv_nsec; // nanoseconds
         };
 
 		struct timespec ts = {0};
-		#if __PARCH__ == x86_64
+		#if __PARCH__ == __PARCH_x86_64__
             if (__plib_syscall(228, 1LL, (llong_t)(uptr_t)&ts, 0, 0, 0, 0) < 0) return 0;
-        #elif __PARCH__ == x86
+        #elif __PARCH__ == __PARCH_x86__
             if (__plib_syscall(265, 1LL, (llong_t)(uptr_t)&ts, 0, 0, 0, 0) < 0) return 0;
-        #elif __PARCH__ == arm32
+        #elif __PARCH__ == __PARCH_arm32__
             if (__plib_syscall(263, 1LL, (llong_t)(uptr_t)&ts, 0, 0, 0, 0) < 0) return 0;
-        #elif __PARCH__ == arm64
+        #elif __PARCH__ == __PARCH_arm64__
             if (__plib_syscall(113, 1LL, (llong_t)(uptr_t)&ts, 0, 0, 0, 0) < 0) return 0;
 		#else
 			#error Unsupported architecture
@@ -1430,7 +1448,8 @@ __IFN stime_t time_s(void) {
 
 		return (stime_t)ts.tv_sec;
 	#else
-		#error Unsupported platform
+		if (!__plib_environment.get_time_s) return (stime_t)0;
+		return __plib_environment.get_time_s();
 	#endif
 }
 
@@ -1490,46 +1509,49 @@ __IFN __attribute__((noreturn)) void exit(int status) {
 
     __plib_deinitialize(); // Deinitializes everything!
 
-    #if defined(__linux__)
+    #if __POS__ == __POS_linux__
         // Calls exit_group
-        #if __PARCH__ == x86_64
+        #if __PARCH__ == __PARCH_x86_64__
             __plib_syscall(231, (llong_t)status, 0, 0, 0, 0, 0);
-        #elif __PARCH__ == x86
+        #elif __PARCH__ == __PARCH_x86__
             __plib_syscall(252, (llong_t)status, 0, 0, 0, 0, 0);
-        #elif __PARCH__ == arm32
+        #elif __PARCH__ == __PARCH_arm32__
             __plib_syscall(248, (llong_t)status, 0, 0, 0, 0, 0);
-        #elif __PARCH__ == arm64
+        #elif __PARCH__ == __PARCH_arm64__
             __plib_syscall(94, (llong_t)status, 0, 0, 0, 0, 0);
 		#else
 			#error Unsupported architecture
         #endif
-    #elif defined(_WIN32)
+    #elif __POS__ == __POS_windows__
         ExitProcess((unsigned int)status);
 	#else
-		#error Unsupported platform
+		if (!__plib_environment.exit) __builtin_trap();
+		__plib_environment.exit(status);
     #endif
 
+	__builtin_trap();
     __builtin_unreachable();
 }
 
 __IFN __attribute__((noreturn)) void abort(void) {
-    #if defined(__linux__)
+    #if __POS__ == __POS_linux__
         // Calls exit_group with status 134 (128 + SIGABRT)
-        #if __PARCH__ == x86_64
+        #if __PARCH__ == __PARCH_x86_64__
             __plib_syscall(231, 134, 0, 0, 0, 0, 0);
-        #elif __PARCH__ == x86
+        #elif __PARCH__ == __PARCH_x86__
             __plib_syscall(252, 134, 0, 0, 0, 0, 0);
-        #elif __PARCH__ == arm32
+        #elif __PARCH__ == __PARCH_arm32__
             __plib_syscall(248, 134, 0, 0, 0, 0, 0);
-        #elif __PARCH__ == arm64
+        #elif __PARCH__ == __PARCH_arm64__
             __plib_syscall(94, 134, 0, 0, 0, 0, 0);
 		#else
 			#error Unsupported architecture
         #endif
-    #elif defined(_WIN32)
+    #elif __POS__ == __POS_windows__
         TerminateProcess(GetCurrentProcess(), 6);
 	#else
-		#error Unsupported platform
+		if (!__plib_environment.abort) __builtin_trap();
+		__plib_environment.abort();
     #endif
 
 	__builtin_trap();

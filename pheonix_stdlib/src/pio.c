@@ -4,7 +4,7 @@
 
 #include <pstdlib.h>
 
-#if defined(__linux__) || defined(__unix__)
+#if __POS__ == __POS_linux__ || defined(__unix__)
     #include <fcntl.h>
     #include <unistd.h>
 	#include <dirent.h>
@@ -70,7 +70,7 @@
 		.last_err_xstr=PNULL,
 		.last_err_func=PNULL
 	};
-#elif defined(_WIN32)
+#elif __POS__ == __POS_windows__
     #include <windows.h>
 	#include <fileapi.h>
 
@@ -132,7 +132,63 @@
 		.last_err_func=PNULL
 	};
 #else
-	#error Unsupported platform
+	/*
+	Pheonix Standard Output Stream
+	*/
+	PIO_Stream raw_PStdoutStream = {
+		.stream={
+			.type=PSTREAM_TYPE_FILE,
+			.handle=-1,
+			.filepos=0,
+			.sfilepos=0,
+			.spos=0,
+			.len=0,
+			.flags=PSTREAM_FLAG_WRITE,
+			.buf=(u8*)PNULL,
+			.md_err=0
+		},
+		.last_err_xstr=PNULL,
+		.last_err_func=PNULL
+	};
+
+	/*
+	Pheonix Standard Input Stream
+	*/
+	PIO_Stream raw_PStdinStream = {
+		.stream={
+			.type=PSTREAM_TYPE_FILE,
+			.handle=-1,
+			.filepos=0,
+			.sfilepos=0,
+			.spos=0,
+			.len=0,
+			.flags=PSTREAM_FLAG_READ,
+			.buf=(u8*)PNULL,
+			.md_err=0
+		},
+		.last_err_xstr=PNULL,
+		.last_err_func=PNULL
+	};
+
+
+	/*
+	Pheonix Standard Error Stream
+	*/
+	PIO_Stream raw_PStderrStream = {
+		.stream={
+			.type=PSTREAM_TYPE_FILE,
+			.handle=-1,
+			.filepos=0,
+			.sfilepos=0,
+			.spos=0,
+			.len=0,
+			.flags=PSTREAM_FLAG_WRITE,
+			.buf=(u8*)PNULL,
+			.md_err=0
+		},
+		.last_err_xstr=PNULL,
+		.last_err_func=PNULL
+	};
 #endif
 
 #if !defined(PIO_STREAM_BUF_CAP)
@@ -154,10 +210,16 @@ __IFN PIO_Stream* PStdinStream = &raw_PStdinStream;
 __IFN PIO_Stream* PStderrStream = &raw_PStderrStream;
 
 __IFN void __pio_init_streams(void) {
-    #if defined(_WIN32)
+    #if __POS__ == __POS_windows__
         PStderrStream->stream.handle = (uptr_t)GetStdHandle(STD_ERROR_HANDLE);
         PStdoutStream->stream.handle = (uptr_t)GetStdHandle(STD_OUTPUT_HANDLE);
         PStdinStream->stream.handle = (uptr_t)GetStdHandle(STD_INPUT_HANDLE);
+	#elif __POS__ == __POS_linux__
+	#else
+		PEnvironment env = __plib_get_environment();
+		if (env.get_stdout_fd) PStdoutStream->stream.handle = (uptr_t)env.get_stdout_fd();
+		if (env.get_stdin_fd) PStdinStream->stream.handle = (uptr_t)env.get_stdin_fd();
+		if (env.get_stderr_fd) PStderrStream->stream.handle = (uptr_t)env.get_stderr_fd();
     #endif
 }
 
@@ -166,7 +228,7 @@ __IFN bool sfile_md(const char* path, PIO_FileMD* out, PIO_Stream* s) {
 
 	PIO_FileMD ret = {0};
 
-	#if defined(_WIN32)
+	#if __POS__ == __POS_windows__
 		if (s) {
 			FILE_BASIC_INFO data = {0};
 			if (!GetFileInformationByHandleEx((void*)s->stream.handle, FileBasicInfo, &data, sizeof(data))) return false;
@@ -205,28 +267,28 @@ __IFN bool sfile_md(const char* path, PIO_FileMD* out, PIO_Stream* s) {
 
 			ret.file_size = (ulen_t)(((u64)data.nFileSizeHigh << 32) & 0xFFFFFFFF00000000ULL) | ((u64)data.nFileSizeLow & 0xFFFFFFFFULL);
 		}
-    #else
+    #elif __POS__ == __POS_linux__
 		struct stat st;
 		if (s) {
-			#if __PARCH__ == x86_64
+			#if __PARCH__ == __PARCH_x86_64__
 				if (__plib_syscall(0x5, (llong_t)s->stream.handle, (llong_t)(uptr_t)&st, 0, 0, 0, 0) < 0) return false;
-			#elif __PARCH__ == x86
+			#elif __PARCH__ == __PARCH_x86__
 				if (__plib_syscall(0x6C, (llong_t)s->stream.handle, (llong_t)(uptr_t)&st, 0, 0, 0, 0) < 0) return false;
-			#elif __PARCH__ == arm64
+			#elif __PARCH__ == __PARCH_arm64__
 				if (__plib_syscall(0x50, (llong_t)s->stream.handle, (llong_t)(uptr_t)&st, 0, 0, 0, 0) < 0) return false;
-			#elif __PARCH__ == arm32
+			#elif __PARCH__ == __PARCH_arm32__
 				if (__plib_syscall(0x6C, (llong_t)s->stream.handle, (llong_t)(uptr_t)&st, 0, 0, 0, 0) < 0) return false;
 			#else
 				#error Unsupported architecture
 			#endif
 		} else {
-			#if __PARCH__ == x86_64
+			#if __PARCH__ == __PARCH_x86_64__
 				if (__plib_syscall(0x4, (llong_t)(uptr_t)path, (llong_t)(uptr_t)&st, 0, 0, 0, 0) < 0) return false;
-			#elif __PARCH__ == x86
+			#elif __PARCH__ == __PARCH_x86__
 				if (__plib_syscall(0x6A, (llong_t)(uptr_t)path, (llong_t)(uptr_t)&st, 0, 0, 0, 0) < 0) return false;
-			#elif __PARCH__ == arm64
+			#elif __PARCH__ == __PARCH_arm64__
 				if (__plib_syscall(0x4F, -100LL, (llong_t)(uptr_t)path, (llong_t)(uptr_t)&st, 0LL, 0, 0, 0) < 0) return false;
-			#elif __PARCH__ == arm32
+			#elif __PARCH__ == __PARCH_arm32__
 				if (__plib_syscall(0x6A, (llong_t)(uptr_t)path, (llong_t)(uptr_t)&st, 0, 0, 0, 0) < 0) return false;
 			#else
 				#error Unsupported architecture
@@ -237,6 +299,25 @@ __IFN bool sfile_md(const char* path, PIO_FileMD* out, PIO_Stream* s) {
 		ret.modified_time = (timestamp_t)st.st_mtime;
 		ret.last_access_time = (timestamp_t)st.st_atime;
 		ret.file_size = (ulen_t)st.st_size;
+	#else
+		PEnvironment env = __plib_get_environment();
+		PEnvironment_FileMD* fmd = NULL;
+		if (s) {
+			if (env.get_filemd) {
+				fmd = env.get_filemd((int)s->stream.handle);
+			} else return false;
+		} else {
+			if (env.get_filemd_onpath) {
+				fmd = env.get_filemd_onpath(path);
+			} else return false;
+		}
+
+		if (!fmd) return false;
+
+		ret.creation_time = (timestamp_t)fmd->creation_time;
+		ret.modified_time = (timestamp_t)fmd->modified_time;
+		ret.last_access_time = (timestamp_t)fmd->last_access_time;
+		ret.file_size = (ulen_t)fmd->file_size;
     #endif
 
 	*out = ret;
@@ -250,7 +331,7 @@ __IFN PIO_Stream* sopen_file(const char* path, PStreamFlags flags) {
     PIO_Stream* pio = (PIO_Stream*)zalloc(sizeof(PIO_Stream));
     if (!pio) return PNULL;
 
-    #if defined(_WIN32)
+    #if __POS__ == __POS_windows__
 		pio->stream.handle = (ptr_t)INVALID_HANDLE_VALUE;
 
         DWORD access = 0;
@@ -265,7 +346,7 @@ __IFN PIO_Stream* sopen_file(const char* path, PStreamFlags flags) {
 			goto error;
         }
         pio->stream.handle = (uptr_t)h;
-    #else
+    #elif __POS__ == __POS_linux__
         llong_t mode = 0;
         llong_t permissions = 0644;
         if (flags & PSTREAM_FLAG_READ) mode = O_RDONLY;
@@ -278,13 +359,13 @@ __IFN PIO_Stream* sopen_file(const char* path, PStreamFlags flags) {
             mode |= O_APPEND;
         }
 
-        #if __PARCH__ == x86_64
+        #if __PARCH__ == __PARCH_x86_64__
 			llong_t fd = __plib_syscall(0x2, (llong_t)(uptr_t)path, mode, permissions, 0, 0, 0);
-		#elif __PARCH__ == x86
+		#elif __PARCH__ == __PARCH_x86__
 			llong_t fd = __plib_syscall(0x5, (llong_t)(uptr_t)path, mode, permissions, 0, 0, 0);
-		#elif __PARCH__ == arm32
+		#elif __PARCH__ == __PARCH_arm32__
 			llong_t fd = __plib_syscall(0x5, (llong_t)(uptr_t)path, mode, permissions, 0, 0, 0);
-		#elif __PARCH__ == arm64
+		#elif __PARCH__ == __PARCH_arm64__
 			// -100LL is AT_FDCWD
 			llong_t fd = __plib_syscall(0x56, (llong_t)-100LL, (llong_t)(uptr_t)path, mode, permissions, 0, 0);
 		#else
@@ -294,6 +375,19 @@ __IFN PIO_Stream* sopen_file(const char* path, PStreamFlags flags) {
         if (fd < 0) {
 			pio->stream.md_err = PIO_ERR_OPEN;
             pio->last_err_xstr = "'open' returned negative file descriptor";
+			pio->last_err_func = "sopen_file";
+            
+			goto error;
+        }
+        pio->stream.handle = (uptr_t)fd;
+	#else
+		PEnvironment env = __plib_get_environment();
+		if (!env.open_file) goto error;
+
+		int fd = env.open_file(path, flags);
+		if (fd < 0) {
+			pio->stream.md_err = PIO_ERR_OPEN;
+            pio->last_err_xstr = "'open_file' returned negative file descriptor";
 			pio->last_err_func = "sopen_file";
             
 			goto error;
@@ -329,7 +423,7 @@ __IFN PIO_Stream* sopen_dir(const char* path) {
     PIO_Stream* pio = (PIO_Stream*)zalloc(sizeof(PIO_Stream));
     if (!pio) return PNULL;
 
-	#if defined(_WIN32)
+	#if __POS__ == __POS_windows__
 		pio->stream.buf = (u8*)zalloc(sizeof(WIN32_FIND_DATAA));
 		if (!pio->stream.buf) {
 			pio->stream.md_err = PIO_ERR_OPEN;
@@ -341,14 +435,14 @@ __IFN PIO_Stream* sopen_dir(const char* path) {
 		pio->stream.len = sizeof(WIN32_FIND_DATAA);
 		pio->stream.cap = sizeof(WIN32_FIND_DATAA);
         pio->stream.handle = (uptr_t)INVALID_HANDLE_VALUE;
-    #else
-		#if __PARCH__ == x86_64
+    #elif __POS__ == __POS_linux__
+		#if __PARCH__ == __PARCH_x86_64__
 			llong_t fd = __plib_syscall(0x2, (llong_t)(uptr_t)path, (llong_t)(O_RDONLY | __O_DIRECTORY), 0LL, 0, 0, 0);
-		#elif __PARCH__ == x86
+		#elif __PARCH__ == __PARCH_x86__
 			llong_t fd = __plib_syscall(0x5, (llong_t)(uptr_t)path, (llong_t)(O_RDONLY | __O_DIRECTORY), 0LL, 0, 0, 0);
-		#elif __PARCH__ == arm32
+		#elif __PARCH__ == __PARCH_arm32__
 			llong_t fd = __plib_syscall(0x5, (llong_t)(uptr_t)path, (llong_t)(O_RDONLY | __O_DIRECTORY), 0LL, 0, 0, 0);
-		#elif __PARCH__ == arm64
+		#elif __PARCH__ == __PARCH_arm64__
 			// -100LL is AT_FDCWD
 			llong_t fd = __plib_syscall(0x56, (llong_t)-100LL, (llong_t)(uptr_t)path, (llong_t)(O_RDONLY | __O_DIRECTORY), 0LL, 0, 0);
 		#else
@@ -363,6 +457,19 @@ __IFN PIO_Stream* sopen_dir(const char* path) {
 			goto error;
         }
 
+        pio->stream.handle = (uptr_t)fd;
+	#else
+		PEnvironment env = __plib_get_environment();
+		if (!env.open_directory) goto error;
+
+		int fd = env.open_directory(path);
+		if (fd < 0) {
+			pio->stream.md_err = PIO_ERR_OPEN;
+            pio->last_err_xstr = "'open_directory' returned negative file descriptor";
+			pio->last_err_func = "sopen_dir";
+            
+			goto error;
+        }
         pio->stream.handle = (uptr_t)fd;
     #endif
 
@@ -413,21 +520,21 @@ __IFN bool sclose(PIO_Stream* pio) {
 
 	switch (pio->stream.type) {
 		case PSTREAM_TYPE_FILE: {
-			#if defined(_WIN32)
+			#if __POS__ == __POS_windows__
 				if (!CloseHandle((HANDLE)pio->stream.handle)) {
 					pio->stream.md_err = PIO_ERR_CLOSE;
 					pio->last_err_xstr = "'CloseHandle' returned FALSE (failure)";
 					pio->last_err_func = "sclose";
 					return false;
 				}
-			#else
-				#if __PARCH__ == x86_64
+			#elif __POS__ == __POS_linux__
+				#if __PARCH__ == __PARCH_x86_64__
 					llong_t ret = __plib_syscall(0x3, (llong_t)(int)pio->stream.handle, 0, 0, 0, 0, 0);
-				#elif __PARCH__ == x86
+				#elif __PARCH__ == __PARCH_x86__
 					llong_t = __plib_syscall(0x6, (llong_t)(int)pio->stream.handle, 0, 0, 0, 0, 0);
-				#elif __PARCH__ == arm32
+				#elif __PARCH__ == __PARCH_arm32__
 					llong_t = __plib_syscall(0x6, (llong_t)(int)pio->stream.handle, 0, 0, 0, 0, 0);
-				#elif __PARCH__ == arm64
+				#elif __PARCH__ == __PARCH_arm64__
 					llong_t ret = __plib_syscall(0x39, (llong_t)(int)pio->stream.handle, 0, 0, 0, 0, 0);
 				#else
 					#error Unsupported architecture
@@ -436,6 +543,17 @@ __IFN bool sclose(PIO_Stream* pio) {
 				if (ret < 0) {
 					pio->stream.md_err = PIO_ERR_CLOSE;
 					pio->last_err_xstr = "'close' returned negative value (failure)";
+					pio->last_err_func = "sclose";
+					return false;
+				}
+			#else
+				PEnvironment env = __plib_get_environment();
+				if (!env.close_fd) return false;
+
+				int ret = env.close_fd((int)pio->stream.handle);
+				if (ret < 0) {
+					pio->stream.md_err = PIO_ERR_CLOSE;
+					pio->last_err_xstr = "'close_fd' returned negative value (failure)";
 					pio->last_err_func = "sclose";
 					return false;
 				}
@@ -444,21 +562,21 @@ __IFN bool sclose(PIO_Stream* pio) {
 		}
 
 		case PSTREAM_TYPE_DIR: {
-			#if defined(_WIN32)
+			#if __POS__ == __POS_windows__
 				if (!FindClose((HANDLE)pio->stream.handle)) {
 					pio->stream.md_err = PIO_ERR_CLOSE;
 					pio->last_err_xstr = "'FindClose' returned FALSE (failure)";
 					pio->last_err_func = "sclose";
 					return false;
 				}
-			#else
-				#if __PARCH__ == x86_64
+			#elif __POS__ == __POS_linux__
+				#if __PARCH__ == __PARCH_x86_64__
 					llong_t ret = __plib_syscall(0x3, (llong_t)(int)pio->stream.handle, 0, 0, 0, 0, 0);
-				#elif __PARCH__ == x86
+				#elif __PARCH__ == __PARCH_x86__
 					llong_t = __plib_syscall(0x6, (llong_t)(int)pio->stream.handle, 0, 0, 0, 0, 0);
-				#elif __PARCH__ == arm32
+				#elif __PARCH__ == __PARCH_arm32__
 					llong_t = __plib_syscall(0x6, (llong_t)(int)pio->stream.handle, 0, 0, 0, 0, 0);
-				#elif __PARCH__ == arm64
+				#elif __PARCH__ == __PARCH_arm64__
 					llong_t ret = __plib_syscall(0x39, (llong_t)(int)pio->stream.handle, 0, 0, 0, 0, 0);
 				#else
 					#error Unsupported architecture
@@ -467,6 +585,17 @@ __IFN bool sclose(PIO_Stream* pio) {
 				if (ret < 0) {
 					pio->stream.md_err = PIO_ERR_CLOSE;
 					pio->last_err_xstr = "'close' returned negative value (failure)";
+					pio->last_err_func = "sclose";
+					return false;
+				}
+			#else
+				PEnvironment env = __plib_get_environment();
+				if (!env.close_fd) return false;
+
+				int ret = env.close_fd((int)pio->stream.handle);
+				if (ret < 0) {
+					pio->stream.md_err = PIO_ERR_CLOSE;
+					pio->last_err_xstr = "'close_fd' returned negative value (failure)";
 					pio->last_err_func = "sclose";
 					return false;
 				}
@@ -562,7 +691,7 @@ static bool i_sseek(PIO_Stream* pio, len_t offset, int origin, bool only_sys) {
 
 			syscall: {}
 
-			#if defined(_WIN32)
+			#if __POS__ == __POS_windows__
 				LARGE_INTEGER distance;
 				LARGE_INTEGER new_pos;
 				distance.QuadPart = offset;
@@ -576,14 +705,14 @@ static bool i_sseek(PIO_Stream* pio, len_t offset, int origin, bool only_sys) {
 
 				pio->stream.sfilepos = (ulen_t)new_pos.QuadPart;
 				pio->stream.filepos = pio->stream.sfilepos;
-			#else
-				#if __PARCH__ == x86_64
+			#elif __POS__ == __POS_linux__
+				#if __PARCH__ == __PARCH_x86_64__
 					llong_t ret = __plib_syscall(0x8, (llong_t)(int)pio->stream.handle, (llong_t)offset, (llong_t)origin, 0, 0, 0);
-				#elif __PARCH__ == x86
+				#elif __PARCH__ == __PARCH_x86__
 					llong_t ret = __plib_syscall(0x13, (llong_t)(int)pio->stream.handle, (llong_t)offset, (llong_t)origin, 0, 0, 0);
-				#elif __PARCH__ == arm32
+				#elif __PARCH__ == __PARCH_arm32__
 					llong_t ret = __plib_syscall(0x13, (llong_t)(int)pio->stream.handle, (llong_t)offset, (llong_t)origin, 0, 0, 0);
-				#elif __PARCH__ == arm64
+				#elif __PARCH__ == __PARCH_arm64__
 					llong_t ret = __plib_syscall(0x3E, (llong_t)(int)pio->stream.handle, (llong_t)offset, (llong_t)origin, 0, 0, 0);
 				#else
 					#error Unsupported architecture
@@ -598,6 +727,17 @@ static bool i_sseek(PIO_Stream* pio, len_t offset, int origin, bool only_sys) {
 
 				pio->stream.sfilepos = (len_t)ret;
 				pio->stream.filepos = pio->stream.sfilepos;
+			#else
+				PEnvironment env = __plib_get_environment();
+				if (!env.seek_file) return false;
+
+				int ret = env.seek_file(offset, origin);
+				if (ret < 0) {
+					pio->stream.md_err = PIO_ERR_SEEK;
+					pio->last_err_xstr = "'seek_file' returned negative value (failure)";
+					pio->last_err_func = "sseek";
+					return false;
+				}
 			#endif
 			break;
 		}
@@ -731,7 +871,7 @@ __IFN usize_t sread(PIO_Stream* pio, void* buffer, usize_t size) {
 				usize_t sz = buf_needed ? pio->stream.cap : needed_size;
 
 				usize_t received = 0;
-				#if defined(_WIN32)
+				#if __POS__ == __POS_windows__
 					DWORD read = 0;
 					if (!ReadFile((HANDLE)pio->stream.handle, b, (DWORD)min(sz, (usize_t)0x7FFFFFFF), &read, PNULL)) {
 						pio->stream.md_err = PIO_ERR_READ;
@@ -741,14 +881,14 @@ __IFN usize_t sread(PIO_Stream* pio, void* buffer, usize_t size) {
 					}
 
 					received = (usize_t)read;
-				#else
-					#if __PARCH__ == x86_64
+				#elif __POS__ == __POS_linux__
+					#if __PARCH__ == __PARCH_x86_64__
 						llong_t ret = __plib_syscall(0x0, (llong_t)(int)pio->stream.handle, (llong_t)(uptr_t)b, (llong_t)sz, 0, 0, 0);
-					#elif __PARCH__ == x86
+					#elif __PARCH__ == __PARCH_x86__
 						llong_t ret = __plib_syscall(0x3, (llong_t)(int)pio->stream.handle, (llong_t)(uptr_t)b, (llong_t)sz, 0, 0, 0);
-					#elif __PARCH__ == arm32
+					#elif __PARCH__ == __PARCH_arm32__
 						llong_t ret = __plib_syscall(0x3, (llong_t)(int)pio->stream.handle, (llong_t)(uptr_t)b, (llong_t)sz, 0, 0, 0);
-					#elif __PARCH__ == arm64
+					#elif __PARCH__ == __PARCH_arm64__
 						llong_t ret = __plib_syscall(0x3F, (llong_t)(int)pio->stream.handle, (llong_t)(uptr_t)b, (llong_t)sz, 0, 0, 0);
 					#else
 						#error Unsupported architecture
@@ -762,6 +902,11 @@ __IFN usize_t sread(PIO_Stream* pio, void* buffer, usize_t size) {
 					}
 
 					received = (usize_t)ret;
+				#else
+					PEnvironment env = __plib_get_environment();
+					if (!env.read_file) break;
+
+					received = env.read_file(sz, b, (int)pio->stream.handle);
 				#endif
 
 				if (received < 1) break;
@@ -854,7 +999,7 @@ __IFN usize_t swrite(PIO_Stream* pio, const void* buffer, usize_t size) {
 
 	switch (pio->stream.type) {
 		case PSTREAM_TYPE_FILE: {
-			#if defined(_WIN32)
+			#if __POS__ == __POS_windows__
 				DWORD written = 0;
 				if (!WriteFile((HANDLE)pio->stream.handle, buffer, (DWORD)size, &written, PNULL)) {
 					if (GetLastError() == ERROR_IO_PENDING) goto success;
@@ -870,14 +1015,14 @@ __IFN usize_t swrite(PIO_Stream* pio, const void* buffer, usize_t size) {
 					pio->stream.sfilepos += (usize_t)written;
 					return (usize_t)written;
 				}
-			#else
-				#if __PARCH__ == x86_64
+			#elif __POS__ == __POS_linux__
+				#if __PARCH__ == __PARCH_x86_64__
 					llong_t ret = __plib_syscall(0x1, (llong_t)(int)pio->stream.handle, (llong_t)(uptr_t)buffer, (llong_t)size, 0, 0, 0);
-				#elif __PARCH__ == x86
+				#elif __PARCH__ == __PARCH_x86__
 					llong_t ret = __plib_syscall(0x4, (llong_t)(int)pio->stream.handle, (llong_t)(uptr_t)buffer, (llong_t)size, 0, 0, 0);
-				#elif __PARCH__ == arm32
+				#elif __PARCH__ == __PARCH_arm32__
 					llong_t ret = __plib_syscall(0x4, (llong_t)(int)pio->stream.handle, (llong_t)(uptr_t)buffer, (llong_t)size, 0, 0, 0);
-				#elif __PARCH__ == arm64
+				#elif __PARCH__ == __PARCH_arm64__
 					llong_t ret = __plib_syscall(0x40, (llong_t)(int)pio->stream.handle, (llong_t)(uptr_t)buffer, (llong_t)size, 0, 0, 0);
 				#else
 					#error Unsupported architecture
@@ -894,6 +1039,15 @@ __IFN usize_t swrite(PIO_Stream* pio, const void* buffer, usize_t size) {
 				pio->stream.filepos += (usize_t)ret;
 				pio->stream.sfilepos += (usize_t)ret;
 				return (usize_t)ret;
+			#else
+				PEnvironment env = __plib_get_environment();
+				if (!env.write_file) return false;
+
+				usize_t ret = env.write_file(size, buffer, pio->stream.handle);
+				pio->file_md.valid = false;
+				pio->stream.filepos += ret;
+				pio->stream.sfilepos += ret;
+				return ret;
 			#endif
 
 			break;
@@ -1021,7 +1175,7 @@ __IFN int print(const char* str, usize_t size) {
     if (!str) return -1;
 	if (size < 1) return 0;
 
-    #if defined(_WIN32)
+    #if __POS__ == __POS_windows__
         if (PStdoutStream->stream.handle == (ptr_t)INVALID_HANDLE_VALUE) return -1;
 
         DWORD chars_written;

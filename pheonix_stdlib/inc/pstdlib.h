@@ -31,16 +31,41 @@ char* str = (char*)PNULL;
 */
 #define PNULL ((void*)0)
 
+// Supported Architectures
+#define __PARCH_unknown__ 0
+#define __PARCH_x86_64__ 1
+#define __PARCH_x86__ 2
+#define __PARCH_arm64__ 3
+#define __PARCH_arm32__ 4
+
 #if defined(__x86_64__) || defined(_M_X64)
-    #define __PARCH__ x86_64
+    #define __PARCH__ __PARCH_x86_64__
 #elif defined(__i386__) || defined(_M_IX86)
-    #define __PARCH__ x86
+    #define __PARCH__ __PARCH_x86__
 #elif defined(__aarch64__)
-    #define __PARCH__ arm64
+    #define __PARCH__ __PARCH_arm64__
 #elif defined(__arm__)
-    #define __PARCH__ arm32
+    #define __PARCH__ __PARCH_arm32__
 #else
-    #define __PARCH__ unknown
+    #define __PARCH__ __PARCH_unknown__
+	#define __FREESTANDING 1
+
+	#warning "Unsupported Architecture, enabling FREESTANDING mode"
+#endif
+
+// Supported Operating-Systems
+#define __POS_unknown__ 0
+#define __POS_windows__ 1
+#define __POS_linux__ 2
+
+#if defined(_WIN32)
+	#define __POS__ __POS_windows__
+#elif defined(__linux__)
+	#define __POS__ __POS_linux__
+#else
+	#define __POS__ __POS_unknown__
+	#define __FREESTANDING 1
+	#warning "Unsupported Operating-System, enabling FREESTANDING mode"
 #endif
 
 // Bool
@@ -242,7 +267,7 @@ typedef struct {
 } PStream;
 
 // Functions
-#if defined(_WIN32)
+#if __POS__ == __POS_windows__
     #if defined(__IPSTDLIB_BUILD)
         #define __IFN __declspec(dllexport) // Internal Function
     #else
@@ -255,6 +280,59 @@ typedef struct {
 // Quick Maths
 #define max(a, b) ((a) > (b) ? (a) : (b))
 #define min(a, b) ((a) < (b) ? (a) : (b))
+
+#if defined(__FREESTANDING)
+	#if defined(__POS__)
+		#undef __POS__
+	#endif
+	#define __POS__ __POS_unknown__
+
+typedef struct {
+	timestamp_t creation_time; // The time of creation of the file
+	timestamp_t modified_time; // The time of modification of the file
+	timestamp_t last_access_time; // The time of the last access of the file
+
+	ulen_t file_size; // The size of the file in bytes
+} PEnvironment_FileMD;
+
+typedef struct {
+	void* (*allocate_memory)(usize_t size, PAllocMemoryTypes type); // Should return `size` bytes of allocated memory which follows the `type` bitmask. NULL on error
+	void (*deallocate_memory)(void* ptr); // Should deallocate memory corrosponding to `ptr` argument
+
+	timestamp_t (*get_timestamp)(void); // Should return UNIX-Compatible timestamp
+	nstime_t (*get_time_ns)(void); // Should return Monotick time in nano-seconds
+	stime_t (*get_time_s)(void); // Should return Monotick time in seconds
+
+	int (*get_stdout_fd)(void); // Should return the file descriptor of `stdout`
+	int (*get_stdin_fd)(void); // Should return the file descriptor of `stdin`
+	int (*get_stderr_fd)(void); // Should return the file descriptor of `stderr`
+
+	PEnvironment_FileMD* (*get_filemd_onpath)(const char* path); // Should return a `PEnvironment_FileMD` structure whose values are filled based on the file path. NULL on error
+	PEnvironment_FileMD* (*get_filemd)(int fd); // Should return a `PEnvironment_FileMD` structure whose values are filled based on the file descriptor. NULL on error
+	int (*open_directory)(const char* path); // Should return a file descriptor of a directory based on the path and flags (PStreamFlags bitmask). Negative value on error
+	int (*open_file)(const char* path, PStreamFlags flags); // Should return a file descriptor of a file based on the path and flags (PStreamFlags bitmask). Negative value on error
+	int (*close_fd)(int fd); // Should close a file/directory based on the file descriptor. Positive value on success, negative value on error
+	int (*seek_file)(ulen_t off, int origin); // Should seek `off` bytes (based on `origin` which can be SEEK_SET,SEEK_CUR,SEEK_END) into a file based on the file descriptor. Negative value on error
+	usize_t (*read_file)(usize_t size, void* buf, int fd); // Should read `size` bytes of data from a file based on the file descriptor  into `buf`, it should also return the bytes read
+	usize_t (*write_file)(usize_t size, const void* buf, int fd); // Should write `size` bytes of data from `buf` to a file based on the file descriptor, it should also return the bytes written
+
+	void (*exit)(int status); // Should exit the process with `status`, and terminate it normally. THIS FUNCTION SHOULD NEVER RETURN
+	void (*abort)(void); // Should abort the process, and terminate it as a failure. THIS FUNCTION SHOULD NEVER RETURN
+} PEnvironment;
+
+/*
+Set/Update the Environment of PStdlib
+This allows one to use non-freestanding Pstdlib functions in freestanding environment
+*/
+__IFN void __plib_set_environment(PEnvironment env);
+
+/*
+Get the Environment of PStdlib
+Returns the current active freestanding Pstdlib environment
+*/
+__IFN PEnvironment __plib_get_environment(void);
+
+#endif
 
 /*
 Do a System Call
@@ -274,7 +352,7 @@ __IFN void __plib_reset_env(char** envp, usize_t envp_count);
 
 /*
 Process Wide PStdlib Initializer -
-Use it (in the very start) only if the process is not compiled with PSRT (Pheonix Startup Runtime)
+Use it (in the very start) only if the process is not compiled with PSRT (Pheonix Startup Runtime) or PStdlib is compiled as freestanding
 */
 __IFN void __plib_initialize(char** argc, usize_t argv, char** envp, usize_t envp_count);
 
@@ -337,15 +415,16 @@ __IFN void unlinkalloc(void* ptr);
 
 /*
 Extended Memory Alloc :
-Allocate Memory on the Heap, Can provide type of memory, such as Exec
+Allocate Memory on the Heap, Can provide types of memory, such as Exec
 
+NOTE: `type` argument is a bitmask of PAllocMemoryTypes
 NOTE: `link` argument allows you to connect the current allocation if allocated to the `link` allocation's linking chain. (In simple words, `link` acts as a way to describe "parent allocation")
 Incase of linking, the allocations are connected in the following manner :
 `link <-> [previous links if present] <-> allocation (return value)`
 
 NOTE: `auto_free` argument makes the allocation automatically deallocated upon exit if not already deallocated
 */
-__IFN void* exalloc(usize_t size, uint_t type, void* link, bool auto_free);
+__IFN void* exalloc(usize_t size, PAllocMemoryTypes type, void* link, bool auto_free);
 
 /*
 Memory Alloc -

@@ -470,7 +470,7 @@ static void test_buffer(void) {
 static void test_syscall(void) {
     fprint("\n=== SYSCALL STRESS TEST ===\n");
 
-	#if defined(__linux__)
+	#if __POS__ == __POS_linux__
 		const int iterations = 1000;
 		for (int i = 0; i < iterations; i++) (void)__plib_syscall(39, 0, 0, 0, 0, 0, 0);
 		fprint("Completed %d syscall stress iterations\n", iterations);
